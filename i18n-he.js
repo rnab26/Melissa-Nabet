@@ -591,6 +591,8 @@ const UI_HE={
   "{1} déjà présente(s),":"{1} כבר קיימות,",
   "Laisse cette page ouverte jusqu’à la fin de l’envoi.":"השאירו את הדף פתוח עד סיום ההעלאה.",
   "réseau trop lent ou coupé":"הרשת איטית מדי או מנותקת",
+  "connexion à renouveler : le serveur a refusé l’envoi pendant 40 s. Relancez l’import : les photos déjà entrées ne seront pas doublées.":"יש לחדש את ההתחברות: השרת סירב להעלאה במשך 40 שניות. הפעילו שוב את הייבוא: תמונות שכבר נכנסו לא ישוכפלו.",
+  "connexion à renouveler : lecture vide, rien n’a été modifié":"יש לחדש את ההתחברות: קריאה ריקה, דבר לא שונה",
   "{1} déjà présente(s), non importée(s) :":"{1} כבר קיימות, לא יובאו:",
   "même fichier que « {1} »":"אותו קובץ כמו „{1}”",
   "{1} photo(s) ajoutée(s) qui ressemblent à une photo déjà là :":"נוספו {1} תמונות שדומות לתמונה קיימת:",

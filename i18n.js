@@ -646,6 +646,8 @@ const UI_EN={
   '{1} déjà présente(s),':'{1} already there,',
   'Laisse cette page ouverte jusqu’à la fin de l’envoi.':'Keep this page open until the upload finishes.',
   'réseau trop lent ou coupé':'network too slow or cut off',
+  'connexion à renouveler : le serveur a refusé l’envoi pendant 40 s. Relancez l’import : les photos déjà entrées ne seront pas doublées.':'sign-in needs renewing: the server refused the upload for 40 s. Run the import again: photos already in will not be duplicated.',
+  'connexion à renouveler : lecture vide, rien n’a été modifié':'sign-in needs renewing: empty read, nothing was changed',
   '{1} déjà présente(s), non importée(s) :':'{1} already there, not imported:',
   'même fichier que « {1} »':'same file as “{1}”',
   '{1} photo(s) ajoutée(s) qui ressemblent à une photo déjà là :':'{1} photo(s) added that look like a photo already there:',

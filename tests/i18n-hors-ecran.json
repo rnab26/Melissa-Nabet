@@ -644,6 +644,10 @@
   {
    "texte": "SHA-256",
    "raison": "nom d'algorithme passé à crypto.subtle, jamais affiché"
+  },
+  {
+   "texte": "délai",
+   "raison": "valeur interne d'un renouvellement de session trop long (jamais affichée : seul le booléen est lu)"
   }
  ]
 }

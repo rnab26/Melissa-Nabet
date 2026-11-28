@@ -4527,6 +4527,39 @@ function paintStorageBanner(){
    Rien n'est mis en localStorage : une photo de publication pèse ~1 Mo, le cache local
    sature (cf. DOC_LOCAL_CACHE_LIMIT). Mémoire + cloud uniquement. */
 const PHOTO_MEM_MAX=40;
+/* ---- La connexion qui expire en plein envoi (28 nov. 2026) ----
+   Constaté sur l'iPhone de Raphaël : « new row violates row-level security policy », sur
+   l'envoi des photos (29 sur 65) ET sur la synchro, levé à chaque fois par « Réessayer ».
+   Cause, lue dans le code de supabase-js 2.119.2 (servi par `@2`) : quand la session ne
+   peut pas être lue — expirée et en cours de renouvellement, renouvellement lent ou raté
+   sur le réseau mobile —, la requête part avec la clé PUBLIQUE à la place de la connexion
+   (`_getSessionToken() ?? supabaseKey`). Le serveur voit alors un anonyme, et ses règles
+   (owner = l'utilisateur connecté) refusent l'écriture. Quelques secondes plus tard la
+   session est renouvelée et tout repasse : d'où « Réessayer » qui marche.
+   Donc : renouveler la session AVANT un long envoi, et devant ce refus précis, la
+   renouveler puis réessayer, au lieu de le présenter comme une erreur. */
+const SESSION_MARGE_MS=10*60*1000;   /* renouvelée d'avance s'il lui reste moins de 10 min */
+function estRefusConnexion(err){
+  const t=String((err&&(err.message||err.error||err.code||err.statusCode))||err||'');
+  return /row-level security|42501|jwt|unauthori[sz]ed|\b401\b|\b403\b/i.test(t)
+    ||!!(err&&(err.statusCode==403||err.statusCode==401||err.status==401||err.status==403));
+}
+async function assurerSession(forcer){
+  if(!(sb&&sb.auth))return false;
+  try{
+    if(!forcer){
+      const {data}=await sb.auth.getSession();
+      const s=data&&data.session;
+      if(s&&(!s.expires_at||s.expires_at*1000-Date.now()>SESSION_MARGE_MS))return true;
+    }
+    /* Borné à 15 s : un renouvellement qui ne répond pas ne doit pas figer l'import. */
+    const {data,error}=await Promise.race([sb.auth.refreshSession(),new Promise(r=>setTimeout(()=>r({error:'délai'}),15000))]);
+    return !error&&!!(data&&data.session);
+  }catch(e){return false;}
+}
+/* Attentes entre deux essais quand c'est la CONNEXION qui est refusée (renouvelée à chaque
+   fois) : ~40 s en tout, de quoi passer un renouvellement lent sur le réseau mobile. */
+const ATTENTES_CONNEXION_MS=[1500,4000,10000,20000];
 const photoStore={
   mem:{},
   _keep(key,blob){
@@ -4542,11 +4575,13 @@ const photoStore={
      lot continue. Réglables ici, et par les tests. */
   delaiMs:90000,
   essais:3,
+  attentesConnexion:ATTENTES_CONNEXION_MS,
   async save(key,blob){
     this._keep(key,blob);
     if(!(sb&&sbUser&&ownerId))throw new Error('hors ligne');
-    let derniere=null;
-    for(let essai=1;essai<=this.essais;essai++){
+    let derniere=null,essai=0,refusConnexion=0;
+    for(;;){
+      essai++;
       try{
         const envoi=sb.storage.from(DOC_BUCKET).upload(ownerId+'/'+key,blob,{contentType:'image/jpeg',upsert:true});
         let minuteur;
@@ -4555,7 +4590,15 @@ const photoStore={
         if(!error)return;
         derniere=error;
       }catch(e){derniere=e;}
-      if(essai<this.essais)await new Promise(r=>setTimeout(r,1000*essai));
+      if(estRefusConnexion(derniere)){
+        /* La connexion n'était pas jointe : on la renouvelle, puis on renvoie. */
+        if(refusConnexion>=this.attentesConnexion.length)break;
+        await new Promise(r=>setTimeout(r,this.attentesConnexion[refusConnexion++]));
+        await assurerSession(true);
+        continue;
+      }
+      if(essai>=this.essais)break;
+      await new Promise(r=>setTimeout(r,1000*essai));
     }
     throw derniere;
   },
@@ -4675,6 +4718,7 @@ function photoFileRefus(file){
 function photoFileRaison(file,e){
   const msg=(e&&e.message)||'';
   if(/hors ligne|réseau|network|fetch|failed to fetch/i.test(msg))return 'envoi interrompu : connexion perdue ('+msg+'). Réessayez une fois reconnectée.';
+  if(estRefusConnexion(e))return 'connexion à renouveler : le serveur a refusé l’envoi pendant 40 s. Relancez l’import : les photos déjà entrées ne seront pas doublées.';
   if(/hei[cf]/i.test((file.type||'')+' '+(file.name||'')))
     return 'format HEIC : le navigateur ne sait pas l’ouvrir. Sur iPhone : Réglages → Appareil photo → Formats → « Le plus compatible », ou exportez la photo en JPEG.';
   return 'fichier illisible'+(msg?' ('+msg+')':'');
@@ -4851,6 +4895,8 @@ async function importerLotPhotos(obj,files,rendre,sauver,voirDoublons){
   _rzImportReport=null;
   _rzImport={total:list.length,done:0,name:(list[0].name||'')};
   rendre();
+  /* Session renouvelée d'avance : elle n'expirera pas au milieu du lot. */
+  await assurerSession(false);
   const ecran=await garderEcranAllume();
   try{
     /* Les anciennes photos reçoivent leur empreinte AVANT le lot : sinon une photo déjà là
@@ -10805,8 +10851,18 @@ function enAttente(local,ref){return !!ref&&jsonStable(local)!==ref;}
 async function loadAll(){
   if(!sb||!sbUser)return;setSyncStatus('sync');
   try{
-    const {data,error}=await sb.from('app_data').select('id,kind,data');
+    let {data,error}=await sb.from('app_data').select('id,kind,data');
     if(error)throw error;
+    /* LECTURE ANONYME (28 nov. 2026, voir assurerSession) : partie sans la connexion, elle
+       ne renvoie AUCUNE ligne et AUCUNE erreur. Prise au pied de la lettre, elle retirait de
+       l'écran tous les clients et devis déjà connus. Un compte qui a déjà des données ne se
+       vide pas d'un coup : on renouvelle la session et on relit ; toujours vide, on ne
+       touche à rien et on le dit. */
+    const dejaConnu=!!remoteLibJson||Object.keys(remoteClients).length>0||Object.keys(remoteDevis).length>0;
+    if(!(data&&data.length)&&dejaConnu){
+      if(await assurerSession(true)){({data,error}=await sb.from('app_data').select('id,kind,data'));if(error)throw error;}
+      if(!(data&&data.length))throw new Error('connexion à renouveler : lecture vide, rien n’a été modifié');
+    }
     applyingRemote=true;
     const prevC=new Set(Object.keys(remoteClients)),prevD=new Set(Object.keys(remoteDevis));
     const ouvertAvant=currentDevisId?devisList.find(x=>x.id===currentDevisId):null;
@@ -11082,9 +11138,18 @@ async function cloudPushUneFois(){
   Object.keys(remoteClients).forEach(id=>{if(!seenC.has(id))pendingDelC.push(id);});
   Object.keys(remoteDevis).forEach(id=>{if(!seenD.has(id))pendingDelD.push(id);});
   delIds.push(...pendingDelC,...pendingDelD);
-  try{
+  /* Refus « connexion » (voir assurerSession) : on renouvelle la session et on renvoie UNE
+     fois, tout de suite, avant de montrer la bannière qu'il fallait lever à la main. */
+  const ecrire=async()=>{
     if(rows.length){const {error}=await sb.from('app_data').upsert(rows,{onConflict:'id'});if(error)throw error;}
     if(delIds.length){const {error}=await sb.from('app_data').delete().in('id',delIds);if(error)throw error;}
+  };
+  try{
+    try{await ecrire();}
+    catch(e){
+      if(!estRefusConnexion(e)||!(await assurerSession(true)))throw e;
+      await ecrire();
+    }
     Object.assign(remoteClients,pendingC);Object.assign(remoteDevis,pendingD);
     if(pendingLib!==null)remoteLibJson=pendingLib;
     if(pendingTasks!==null)remoteTasksJson=pendingTasks;

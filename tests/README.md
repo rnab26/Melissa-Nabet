@@ -8,6 +8,10 @@ Trois suites :
   d'un coup, envoi bloqué qui ne fige plus le lot, enregistrement photo par photo, reprise sans
   doublon, écran gardé allumé, Boutique sur le même moteur). Port 8899 :
   `node tests/import-gros-lot.test.mjs`.
+- `tests/connexion-expiree.test.mjs` — la **connexion qui expire en plein envoi** (refus
+  « row-level security ») : session renouvelée avant un lot, refus en plein lot rattrapé seul,
+  message clair si elle ne revient pas, synchro rattrapée sans bannière, lecture anonyme qui ne
+  vide jamais l'écran. Port 8899 : `node tests/connexion-expiree.test.mjs`.
 - `tests/pont-ia.test.mjs` — le **pont `photo-ia`**, côté serveur : la forme exacte de la
   requête envoyée au fournisseur (sur des schémas relevés sur l'API réelle de fal) et les URL
   de la **file d'attente** — un pont qui suivrait sans la filtrer une URL rendue par le
