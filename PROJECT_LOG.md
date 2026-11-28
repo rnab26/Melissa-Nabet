@@ -1680,3 +1680,27 @@ supprimer directement ou qu'ils les acceptent pas, en vrai de vrai ».
   80 % : -44 %, 39 dB). Décision posée à Raphaël dans le cockpit (garder 92 % recommandé).
 - Banc : `tests/import-gros-lot.test.mjs` (22 OK). `realisations.test.mjs` : ses images de test
   identiques sous deux noms (a/b, c/d, __mkImg) sont devenues de vraies images différentes.
+
+## Synchronisation — « new row violates row-level security policy » (28 nov. 2026)
+
+Signalé par Raphaël sur iPhone : la bannière « Synchronisation impossible : new row violates
+row-level security policy for table app_data » à chaque import, levée par « Réessayer », et 29
+photos sur 65 refusées « fichier illisible (new row violates row-level security policy) ».
+- **Cause** (lue dans supabase-js 2.119.2, servi par `@2` non épinglé) : quand la session ne peut
+  pas être lue (expirée en cours de renouvellement, renouvellement lent ou raté sur le réseau
+  mobile), la requête part avec la clé PUBLIQUE (`_getSessionToken() ?? supabaseKey`). Les règles
+  d'`app_data` et du stockage (owner = auth.uid()) refusent alors l'écriture d'un anonyme.
+  Quelques secondes plus tard la session est renouvelée : d'où « Réessayer » qui marchait.
+  Journaux serveur de la plage non disponibles (seuls ceux de la base sont gardés) : cause
+  déduite du code et des symptômes, reproduite en test (l'ancienne version donne exactement le
+  message de sa capture).
+- [x] `assurerSession` : session renouvelée AVANT un lot s'il lui reste < 10 min (borné à 15 s).
+- [x] Envoi d'une photo refusé « connexion » : session renouvelée puis renvoi, ~40 s en tout
+      (`ATTENTES_CONNEXION_MS`) ; sinon message « connexion à renouveler » (plus « illisible »).
+- [x] `cloudPush` : un refus « connexion » est renvoyé une fois après renouvellement, sans bannière.
+- [x] `loadAll` : une lecture anonyme (zéro ligne, zéro erreur) retirait de l'écran tous les
+      clients et devis déjà connus (le serveur, lui, n'était pas touché). Désormais : relecture
+      après renouvellement, sinon rien n'est modifié et l'erreur est dite.
+- Banc : `tests/connexion-expiree.test.mjs` (11 OK ; 8 échecs sur l'ancien code).
+- Ouvert : supabase-js est chargé en `@2` (dernière version au moment du chargement) ; à épingler
+  si une version future change encore ce comportement.
