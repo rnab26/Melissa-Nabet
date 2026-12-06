@@ -1275,6 +1275,12 @@ function openSettingsPanel(){
   openModal(`<button class="modal-x" onclick="closeModal()">×</button><h3>Réglages</h3>
     <p class="msub">Tout ce qui apparaît sur tes devis — modifiable ici, sans toucher au code.</p>
 
+    <div class="ed-eyebrow" style="margin-top:16px">Compte</div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 12px;">
+      <b data-notr>${esc((sbUser&&sbUser.email)||'—')}</b>
+      <button class="mini" onclick="logoutApp()">Se déconnecter (changer de compte)</button>
+    </div>
+
     <div class="ed-eyebrow" style="margin-top:16px">Langues</div>
     <div class="row2">
       <label class="fld"><span class="lbl">Langue de l’interface</span><select id="set-ui-lang" data-notr onchange="setUiLang(this.value)"><option value="fr" ${uiLang()==='fr'?'selected':''}>Français</option><option value="en" ${uiLang()==='en'?'selected':''}>English</option><option value="he" ${uiLang()==='he'?'selected':''}>עברית</option></select></label>
@@ -10782,7 +10788,12 @@ function friendlyAuthErr(e){const m=((e&&e.message)||'').toLowerCase();
 function initSupabase(){
   if(typeof window.supabase==='undefined'||!window.supabase.createClient){setSyncStatus('local');return;}
   try{
-    sb=window.supabase.createClient(SB_URL,SB_KEY,{db:{schema:SB_SCHEMA}});
+    /* storageKey PROPRE au CRM (6 déc. 2026) : le CRM et Jarvis sont tous deux servis par
+       rnab26.github.io et utilisent le même projet Supabase. Avec la clé par défaut
+       (sb-<projet>-auth-token, commune à toute l'origine), le CRM reprenait la session Jarvis
+       de l'appareil : mauvais compte, synchro refusée (row-level security), photos privées
+       « indisponibles », et une déconnexion ici aurait aussi déconnecté Jarvis. */
+    sb=window.supabase.createClient(SB_URL,SB_KEY,{db:{schema:SB_SCHEMA},auth:{storageKey:'melissa-crm-auth'}});
     document.getElementById('login-overlay').style.display='flex';
     setSyncStatus('sync');
     sb.auth.getSession().then(({data})=>{if(data&&data.session){onLogin(data.session);}});

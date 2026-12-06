@@ -2,6 +2,14 @@
 
 Journal des chantiers sur ce dépôt (CRM + générateur de devis, single-file `index.html`, hébergé sur GitHub Pages, sync via Supabase). Une section par chantier, mise à jour aux étapes importantes — pas un historique de chaque message. Chaque section a une liste "Notes / À faire" : cases cochées [x] = déjà fait, non cochées [ ] = pas encore traité.
 
+## Après la bascule : session séparée de Jarvis + fiches réparées (2026-12-06, après-midi)
+
+- **Constaté par Raphaël (tablette)** : bannière « new row violates row-level security policy (USING expression) for table app_data », photos des réalisations « indisponibles », pas de bouton de déconnexion visible.
+- **Cause 1** : le CRM et Jarvis sont sur la même origine (rnab26.github.io) et le même projet Supabase ; supabase-js rangeait la session sous la même clé → le CRM reprenait la session Jarvis (autre compte). **Correctif** : `auth.storageKey = 'melissa-crm-auth'` dans `createClient` ; Réglages → bloc « Compte » (adresse connectée + « Se déconnecter »). Test permanent : `tests/session-separee.test.mjs`.
+- **Cause 2 (trouvée à l'audit)** : la copie de la migration avait enregistré les 28 fiches comme une chaîne JSON (double encodage). Contenu vérifié identique à l'ancien projet (md5 par fiche), puis désencapsulé en base (migration `melissa_app_data_desencapsuler_json`), `updated_at` conservé. Sauvegarde relancée : 24 objets + 4 listes.
+- **Vérifié identique à l'ancien projet** : règles d'accès (table + stockage), temps réel, 500 fichiers (noms, tailles, empreintes ; seul `manifest.json` diffère par l'identifiant réécrit), 62 images du site public en 200, code des 3 fonctions = code déployé avant. Aucune écriture dans l'ancien projet depuis le 3 déc.
+- **Écart connu** : la clé fal « admin » (affichage du solde fal) n'existe pas encore dans le nouveau projet (`FAL_ADMIN_KEY`, facultative).
+
 ## Regroupement dans le projet Supabase partagé (6 déc. 2026)
 
 **Pourquoi** : Raphaël payait deux projets Supabase Pro (~34 $/mois) plus Neon pour FacePro ;

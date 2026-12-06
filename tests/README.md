@@ -74,6 +74,11 @@ Trois suites :
   l'afficher sans qu'aucun test ne bronche. Se lance seul (il démarre son propre serveur
   sur le port 8903), il faut juste le serveur du CRM sur 8899 :
   `node tests/bout-en-bout.test.mjs`.
+- `tests/session-separee.test.mjs` — la **session du CRM est séparée de celle de Jarvis** (même origine
+  rnab26.github.io, même projet Supabase) : une session Jarvis présente sur l'appareil n'est pas reprise,
+  aucune requête ne part avec son jeton, elle reste intacte, et les Réglages montrent le compte connecté et
+  « Se déconnecter ». Charge le vrai supabase-js (réseau requis). Port 8899 :
+  `node tests/session-separee.test.mjs`.
 - `tests/pwa.test.mjs` — le CRM **s'installe comme une application** (Chrome, Android,
   ordinateur ; Safari sur iPhone) : manifeste, icônes (taille, fond, zone sûre de l'icône
   « maskable »), service worker, et surtout **Chromium lui-même** : `Page.getInstallabilityErrors`
