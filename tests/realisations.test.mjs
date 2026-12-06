@@ -543,7 +543,7 @@ const falQueue = {
 
 let soldeKo = false;        // panne réelle : une clé ADMIN est en place mais refusée
 let soldeSansAdmin = false; // choix assumé : aucune clé ADMIN n'est configurée
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   const auth = route.request().headers()['authorization'] || '';
   iaCalls.push({ body: { action: body.action, model: body.model, input: body.input, requestId: body.requestId, hasImage: !!body.imageDataUri, imgPrefix: (body.imageDataUri || '').slice(0, 11) }, auth });
@@ -1026,7 +1026,7 @@ check('Éditeur : un seul bouton pour sortir, et un accès à l’historique',
 
 // --- Un échec doit RESTER à l'écran. Un message fugace ne se lit pas, et le panneau est
 //     reconstruit à chaque changement : le message doit survivre à cette reconstruction.
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   if (body.action === 'submit') {
     await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'fal.ai a refusé la demande (HTTP 422) : image trop lourde' }) });
@@ -1056,7 +1056,7 @@ check('Échec d’une retouche : le détail exact reste affiché à l’écran',
 check('Le message d’échec survit à la reconstruction du panneau',
   /422/.test(echec.apresReconstruction));
 check('Le message d’échec peut être masqué', echec.apresMasquage === '');
-await page.unroute('**/functions/v1/photo-ia');
+await page.unroute('**/functions/v1/melissa-photo-ia');
 
 // --- Le plafond mensuel BLOQUE : aucun appel n'est émis, donc rien n'est facturé.
 const avantPlafond = iaCalls.length;
@@ -1149,7 +1149,7 @@ check('Réglages : les valeurs valides sont enregistrées',
   JSON.stringify(reglages.enregistre));
 
 // La résolution réglée doit PARTIR au modèle, pas seulement s'afficher.
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   const auth = route.request().headers()['authorization'] || '';
   iaCalls.push({ body: { action: body.action, model: body.model, input: body.input, requestId: body.requestId, hasImage: !!body.imageDataUri, imgPrefix: (body.imageDataUri || '').slice(0, 11) }, auth });
@@ -1201,7 +1201,7 @@ check('Comparateur : il revient dès que l’image est de nouveau lisible', cmpK
 
 await page.evaluate(() => { _ed.tab = 'geometrie'; closePhotoEditor(); });
 await page.waitForTimeout(500);
-await page.unroute('**/functions/v1/photo-ia');
+await page.unroute('**/functions/v1/melissa-photo-ia');
 
 // --- Publication vers le site public
 const realisationPhotoCount = await page.evaluate(() => realisations[0].photos.length);
@@ -2416,7 +2416,7 @@ await page.waitForTimeout(300);
 const serieCalls = [];
 let serieRate = false;      // fait échouer le 2e envoi du prochain lancement
 let serieEdits = 0;         // envois du lancement en cours
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   if (body.action === 'schema') {
     await route.fulfill({ status: 200, contentType: 'application/json',
@@ -2569,7 +2569,7 @@ const seriePartiel = await page.evaluate(() => {
 check('Série : on est prévenu quand le plafond tombera au milieu de la série',
   /le plafond sera atteint après 2 photo\(s\)/.test(seriePartiel), seriePartiel);
 
-await page.unroute('**/functions/v1/photo-ia');
+await page.unroute('**/functions/v1/melissa-photo-ia');
 await page.evaluate(() => { _iaSerieReport = null; renderRealisations(); });
 
 
@@ -2579,7 +2579,7 @@ await page.evaluate(() => { _iaSerieReport = null; renderRealisations(); });
 //  Le pont est intercepté : aucun crédit n'est dépensé.
 // ============================================================================
 const fileCalls = [];
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   fileCalls.push(body);
   if (body.action === 'schema') {
@@ -2758,7 +2758,7 @@ falQueue.annulationTropTard = false;
 falQueue.reset(); falQueue.attente = 99;
 // Le dépôt passe, c'est le SUIVI qui tombe : exactement le cas d'un réseau qui lâche
 // pendant que le modèle travaille.
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   if (body.action === 'status') { await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"serveur indisponible"}' }); return; }
   await route.fallback();
@@ -2772,8 +2772,8 @@ const coupure = await page.evaluate(async () => {
   try { await iaCollectJob(job); } catch (e) { msg = e.message; }
   return { msg, restants: iaJobs().length, gardee: (iaJobs()[0] || {}).prompt };
 });
-await page.unroute('**/functions/v1/photo-ia');
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.unroute('**/functions/v1/melissa-photo-ia');
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   fileCalls.push(body);
   if (body.action === 'schema') {
@@ -2908,7 +2908,7 @@ const note4k = await page.evaluate(() => {
 check('Réglages : l’écran explique que 4K ne sert à rien tant que la publication reste en 1600 px',
   /4K ne sert à rien aujourd’hui/.test(note4k) && /1600 px/.test(note4k), note4k.slice(0, 120));
 
-await page.unroute('**/functions/v1/photo-ia');
+await page.unroute('**/functions/v1/melissa-photo-ia');
 await page.evaluate(async (arg) => {
   library.iaJobs = []; await saveLibrary(); _iaReprise = null;
   const r = realisations[0];
@@ -2930,7 +2930,7 @@ await page.evaluate(async (arg) => {
 const verCalls = [];
 const pubAvantVersions = await page.evaluate(() =>
   realisations[0].photos.map(p => ({ id: p.id, publishedAt: p.publishedAt || null, touchedAt: p.touchedAt || null })));
-await page.route('**/functions/v1/photo-ia', async (route) => {
+await page.route('**/functions/v1/melissa-photo-ia', async (route) => {
   const body = JSON.parse(route.request().postData() || '{}');
   verCalls.push({ action: body.action, model: body.model, from: body.from,
                   imgLen: (body.imageDataUri || '').length, prompt: (body.input || {}).prompt });
@@ -3278,7 +3278,7 @@ check('Écran : la ligne se met à jour, et le bouton disparaît quand il n’y 
   razReglages.texte + ' | ' + razReglages.aide);
 await page.setViewportSize(vueAvantVers);
 
-await page.unroute('**/functions/v1/photo-ia');
+await page.unroute('**/functions/v1/melissa-photo-ia');
 await page.evaluate(async (pub) => {
   closePhotoEditor();
   const r = realisations[0], p = r.photos[0];
@@ -3306,8 +3306,8 @@ const stock = await page.evaluate(async () => {
   // c'est exactement le cas que l'ancien comptage (un seul seau, un seul niveau) ratait.
   sb.storage.from = (b) => ({
     list: async (prefix) => {
-      if (b === 'client-docs') return { data: [{ name: 'rp_1', metadata: { size: 2 * 1048576 } }, { name: 'rt_1', metadata: { size: 204800 } }], error: null };
-      if (b === 'galerie') {
+      if (b === 'melissa-client-docs') return { data: [{ name: 'rp_1', metadata: { size: 2 * 1048576 } }, { name: 'rt_1', metadata: { size: 204800 } }], error: null };
+      if (b === 'melissa-galerie') {
         if (!prefix.includes('/')) return { data: [{ name: 'manifest.json', metadata: { size: 1024 } }, { name: 'r1' }], error: null };
         return { data: [{ name: 'p0.jpg', metadata: { size: 409600 } }, { name: 't0.jpg', metadata: { size: 102400 } }], error: null };
       }
@@ -3456,7 +3456,7 @@ check('Publication : un champ vide n’est pas publié du tout (pas d’étiquet
 
 // --- Rédaction assistée : la même fonction serveur que les devis, mais pour un portfolio
 let embBody = null;
-await page.route('**/functions/v1/embellish', async (route) => {
+await page.route('**/functions/v1/melissa-embellish', async (route) => {
   embBody = JSON.parse(route.request().postData() || '{}');
   await route.fulfill({ status: 200, contentType: 'application/json',
     body: JSON.stringify({ text: 'Un plateau cloisonné, ramené à un seul volume traversant.' }) });
@@ -3480,8 +3480,8 @@ check('Rédaction assistée : c’est bien un texte de portfolio qui est demand�
 check('Rédaction assistée : les légendes des photos sont envoyées comme matière',
   embBody && Array.isArray(embBody.legendes), JSON.stringify(embBody && embBody.legendes));
 
-await page.unroute('**/functions/v1/embellish');
-await page.route('**/functions/v1/embellish', async (route) => {
+await page.unroute('**/functions/v1/melissa-embellish');
+await page.route('**/functions/v1/melissa-embellish', async (route) => {
   await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'IA indisponible (HTTP 502)' }) });
 });
 const redigeKo = await page.evaluate(async () => {
@@ -3495,7 +3495,7 @@ const redigeKo = await page.evaluate(async () => {
 check('Rédaction assistée : un échec ne perd pas le texte déjà écrit', redigeKo.texte === 'texte écrit à la main');
 check('Rédaction assistée : l’échec reste affiché et dit quoi faire',
   /Rédaction impossible/.test(redigeKo.message) && /à la main/.test(redigeKo.message), redigeKo.message);
-await page.unroute('**/functions/v1/embellish');
+await page.unroute('**/functions/v1/melissa-embellish');
 await page.evaluate(() => { _pubLastError = null; renderRealisations(); });
 
 
@@ -5123,7 +5123,7 @@ const conso = await page.evaluate(async () => {
                   usage: { modele: 'claude-haiku-4-5-20251001', entree: 1200, sortie: 300, cout: 0.0027 } };
   let statut = 200;
   window.fetch = async (url, opts) => {
-    if (String(url).indexOf('/embellish') < 0) return vraiFetch(url, opts);
+    if (String(url).indexOf('/melissa-embellish') < 0) return vraiFetch(url, opts);
     appels.push(JSON.parse(opts.body));
     return { ok: statut === 200, status: statut, json: async () => reponse };
   };
@@ -5193,7 +5193,7 @@ const anth = await page.evaluate(async () => {
   const vraiFetch = window.fetch;
   let reponse = null, appels = 0;
   window.fetch = async (url, opts) => {
-    if (String(url).indexOf('/cout-anthropic') < 0) return vraiFetch(url, opts);
+    if (String(url).indexOf('/melissa-cout-anthropic') < 0) return vraiFetch(url, opts);
     appels++;
     return { ok: true, status: 200, json: async () => reponse };
   };
@@ -5227,7 +5227,7 @@ const anth = await page.evaluate(async () => {
   // état « panne réseau »
   _coutAnth = null;
   window.fetch = async (url, opts) => {
-    if (String(url).indexOf('/cout-anthropic') < 0) return vraiFetch(url, opts);
+    if (String(url).indexOf('/melissa-cout-anthropic') < 0) return vraiFetch(url, opts);
     throw new Error('réseau indisponible');
   };
   await chargerCoutAnthropic(3);

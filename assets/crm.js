@@ -1508,7 +1508,7 @@ async function embellish(sv,btn,textarea){
   try{
     const token=await sessionToken();
     if(!token){toast('Reconnectez-vous : session expirée');btn.disabled=false;btn.textContent=old;return;}
-    const res=await fetch(SB_URL+'/functions/v1/embellish',{
+    const res=await fetch(SB_URL+'/functions/v1/melissa-embellish',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':SB_KEY},
       body:JSON.stringify({title:sv.title,desc:sv.desc,proj:current.proj,surf:current.surf,length:getEmbellishLength()})
@@ -2551,7 +2551,7 @@ function buildCommissionList(c){
 }
 
 /* ---- Documents ---- */
-const DOC_BUCKET='client-docs';
+const DOC_BUCKET='melissa-client-docs';
 function dataUriToBlob(dataUri){
   const meta=dataUri.slice(0,dataUri.indexOf(','));
   const mime=(meta.match(/data:(.*?);base64/)||[])[1]||'application/octet-stream';
@@ -6039,7 +6039,7 @@ async function redigerTexteRealisation(r,btn,ta,apres){
     const token=await sessionToken();
     if(!token)throw new Error('session expirée, reconnectez-vous');
     const legendes=(r.photos||[]).map(p=>(p.caption||'').trim()).filter(Boolean).slice(0,6);
-    const res=await fetch(SB_URL+'/functions/v1/embellish',{
+    const res=await fetch(SB_URL+'/functions/v1/melissa-embellish',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':SB_KEY},
       body:JSON.stringify({kind:'realisation',title:r.title,desc:r.texte||'',proj:r.lieu||'',
@@ -7511,7 +7511,7 @@ async function sessionToken(){
 async function iaCall(payload){
   const token=await sessionToken();
   if(!token)throw new Error('session expirée — reconnectez-vous');
-  const res=await fetch(SB_URL+'/functions/v1/photo-ia',{
+  const res=await fetch(SB_URL+'/functions/v1/melissa-photo-ia',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':SB_KEY},
     body:JSON.stringify(payload)
@@ -8887,7 +8887,7 @@ async function chargerCoutAnthropic(mois){
   try{
     const token=await sessionToken();
     if(!token)throw new Error('session expirée, reconnectez-vous');
-    const res=await fetch(SB_URL+'/functions/v1/cout-anthropic',{
+    const res=await fetch(SB_URL+'/functions/v1/melissa-cout-anthropic',{
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,'apikey':SB_KEY},
       body:JSON.stringify({mois:mois||3})
@@ -9146,7 +9146,7 @@ function iaModelReset(){
    quittent jamais le stockage privé. */
 let _pubLastError=null; /* dernière panne de publication, affichée jusqu'à la prochaine tentative */
 let _pubEnAttente=0;    /* nombre de photos qui partiraient si on republiait maintenant */
-const GALLERY_BUCKET='galerie';
+const GALLERY_BUCKET='melissa-galerie';
 const PUB_FULL=1600, PUB_FULL_Q=0.85, PUB_THUMB=700, PUB_THUMB_Q=0.8;
 function galleryPublicUrl(path){return SB_URL+'/storage/v1/object/public/'+GALLERY_BUCKET+'/'+path;}
 function manifestPath(){return ownerId+'/manifest.json';}
@@ -10716,11 +10716,14 @@ async function unpublishRealisation(r){
 }
 
 /* ============ SYNCHRONISATION SUPABASE (granulaire) ============ */
-const SB_URL='https://njaamykxnvohoesrtpvv.supabase.co';
+/* Projet Supabase partagé « jarvis-assistant » (Pro), schéma `melissa` : rapatrié le 6 déc. 2026
+   depuis l'ancien projet dédié njaamykxnvohoesrtpvv pour ne payer qu'un seul abonnement. */
+const SB_URL='https://bexiyvmdbxcwxasgslxp.supabase.co';
+const SB_SCHEMA='melissa';
 /* Site vitrine public : dépôt SÉPARÉ du CRM, sur son propre GitHub Pages.
    Les visiteurs n'atterrissent jamais sur le CRM. */
 const SITE_URL='https://rnab26.github.io/melissa-nabet-site/';
-const SB_KEY='sb_publishable_h7zdNqYow8o3jdofbWKIlg_IaEEcjj0';
+const SB_KEY='sb_publishable_Ju0xC27cQ1JrN4IpWFfWxQ_Ntrd4P1U';
 const APP_VERSION='v14 · 2026-08-03 (Supabase)';
 const SYNC_KEYS=new Set([K_LIB,K_CLIENTS,K_DEVIS,K_TASKS,K_REAL,K_PROD,K_CHANTIER]);
 let sb=null,sbUser=null,ownerId=null,sbChannel=null,applyingRemote=false,offlineMode=false,lastSyncError='',cloudReady=false,loggedIn=false;
@@ -10779,7 +10782,7 @@ function friendlyAuthErr(e){const m=((e&&e.message)||'').toLowerCase();
 function initSupabase(){
   if(typeof window.supabase==='undefined'||!window.supabase.createClient){setSyncStatus('local');return;}
   try{
-    sb=window.supabase.createClient(SB_URL,SB_KEY);
+    sb=window.supabase.createClient(SB_URL,SB_KEY,{db:{schema:SB_SCHEMA}});
     document.getElementById('login-overlay').style.display='flex';
     setSyncStatus('sync');
     sb.auth.getSession().then(({data})=>{if(data&&data.session){onLogin(data.session);}});
@@ -10927,7 +10930,7 @@ function subscribeRealtime(){
   if(!sb||sbChannel)return;
   try{
     sbChannel=sb.channel('app_data_rt')
-      .on('postgres_changes',{event:'*',schema:'public',table:'app_data'},payload=>handleRealtime(payload))
+      .on('postgres_changes',{event:'*',schema:SB_SCHEMA,table:'app_data'},payload=>handleRealtime(payload))
       .subscribe(status=>{
         if(status==='SUBSCRIBED'){setSyncStatus('ok');return;}
         /* Sans ceci, un canal qui tombe (CHANNEL_ERROR/TIMED_OUT/CLOSED — fréquent sur

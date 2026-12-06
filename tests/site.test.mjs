@@ -328,7 +328,7 @@ const seo = await page.evaluate(() => {
   };
 });
 check('Partage : une image d’aperçu est déclarée, à une adresse fixe',
-  /\/galerie\/[0-9a-f-]+\/share\.jpg$/.test(seo.ogImage), seo.ogImage);
+  /\/melissa-galerie\/[0-9a-f-]+\/share\.jpg$/.test(seo.ogImage), seo.ogImage);
 check('Partage : grande vignette sur les réseaux', seo.carte === 'summary_large_image', seo.carte);
 check('Référencement : adresse canonique déclarée', /melissa-nabet-site/.test(seo.canonical), seo.canonical);
 check('Partage : le titre déclaré est celui du site', /Melissa Nabet/.test(seo.ogTitre) && seo.ogType === 'website', seo.ogTitre);
