@@ -13,7 +13,7 @@
    Lancer : bun tests/pont-ia.test.mjs   (bun sait exécuter le TypeScript du pont) */
 
 globalThis.Deno = { serve: () => {}, env: { get: () => 'x' } };
-const { buildPayload, queueBase, requestPath, safeQueueUrl } = await import('../supabase/functions/photo-ia/index.ts');
+const { buildPayload, queueBase, requestPath, safeQueueUrl } = await import('../supabase/functions/melissa-photo-ia/index.ts');
 
 const ok = [], ko = [];
 const check = (n, p, d = '') => { (p ? ok : ko).push(n); console.log((p ? '  OK   ' : '  ECHEC') + ' ' + n + (d ? ' — ' + d : '')); };

@@ -2,7 +2,7 @@
 # Déploie une fonction serveur Supabase depuis le dépôt, sans passer par un outil qui
 # réclame une validation humaine à chaque appel.
 #
-#   scripts/deploy-fonction.sh photo-ia
+#   scripts/deploy-fonction.sh melissa-photo-ia
 #
 # Exige SUPABASE_ACCESS_TOKEN dans l'environnement (jeton de compte Supabase). Ne JAMAIS
 # écrire ce jeton dans un fichier du dépôt.
@@ -13,7 +13,9 @@
 set -euo pipefail
 
 SLUG="${1:?usage: deploy-fonction.sh <slug>}"
-PROJET="${SUPABASE_PROJECT_REF:-njaamykxnvohoesrtpvv}"
+# Projet partagé jarvis-assistant depuis le 6 déc. 2026 ; les fonctions de Melissa y sont
+# préfixées « melissa- » (dossier supabase/functions/melissa-…).
+PROJET="${SUPABASE_PROJECT_REF:-bexiyvmdbxcwxasgslxp}"
 SRC="supabase/functions/$SLUG/index.ts"
 [ -f "$SRC" ] || { echo "source introuvable : $SRC" >&2; exit 1; }
 [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || { echo "SUPABASE_ACCESS_TOKEN manquant dans l'environnement" >&2; exit 1; }

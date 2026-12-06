@@ -287,8 +287,8 @@ try {
     await A.page.evaluate(() => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }));   // ce que fait checkForUpdate()
     await A.page.evaluate(() => new Promise((fin) => { const im = new Image(); im.onload = im.onerror = fin; im.src = 'favicon.png?essai=' + Date.now(); }));
     await A.page.evaluate(() => fetch('manifest.webmanifest', { cache: 'no-store' }).then((r) => r.text()));
-    await A.page.route('https://njaamykxnvohoesrtpvv.supabase.co/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[{"ok":true}]' }));
-    const autreSite = await A.page.evaluate(() => fetch('https://njaamykxnvohoesrtpvv.supabase.co/rest/v1/app_data').then((r) => r.json()).catch((e) => 'ECHEC ' + e));
+    await A.page.route('https://bexiyvmdbxcwxasgslxp.supabase.co/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[{"ok":true}]' }));
+    const autreSite = await A.page.evaluate(() => fetch('https://bexiyvmdbxcwxasgslxp.supabase.co/rest/v1/app_data').then((r) => r.json()).catch((e) => 'ECHEC ' + e));
     const parSw = reponses.filter((r) => r.sw);
     check('Seule l’ouverture de la page passe par le service worker (aucun script, image, appel Supabase, HEAD de checkForUpdate)',
       parSw.length >= 1 && parSw.every((r) => r.type === 'document') && reponses.some((r) => r.methode === 'HEAD' && !r.sw) && reponses.some((r) => r.type === 'image' && !r.sw),

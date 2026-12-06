@@ -53,34 +53,48 @@ autre » pour du SQL.
 scripts/sql.sh "select id, titre, statut from chantiers where statut <> 'livre';"
 ```
 
-Passe par la fonction `public.exec_sql` (migration `20260906_exec_sql_pour_sessions.sql`)
-via l'API HTTPS, avec la clé `SUPABASE_SERVICE_ROLE_KEY_MELISSA` fournie par
-l'environnement cloud (nom distinct de celle du projet Jarvis-assistant, qui partage le
-même environnement — un nom identique écraserait l'autre clé). Repris à l'identique du
-dépôt Jarvis-assistant, où ce chemin existe depuis le 3 sept. 2026.
+Passe par la fonction `public.exec_sql` du projet Supabase **partagé « jarvis-assistant »
+(`bexiyvmdbxcwxasgslxp`)**, qui héberge Melissa depuis le 6 déc. 2026 (voir « Base de données »
+plus bas), avec la clé `SUPABASE_SERVICE_ROLE_KEY` de ce projet (la même que le dépôt
+Jarvis-assistant). **Préfixer les tables par `melissa.`** : `select id, kind from melissa.app_data;`.
+L'ancienne `SUPABASE_SERVICE_ROLE_KEY_MELISSA` visait l'ancien projet : ne plus s'en servir.
 
 Une seule instruction par appel quand tu attends un résultat (l'enveloppe qui récupère
 les lignes en JSON ne supporte qu'un seul `select`) ; grouper est bon pour des écritures
 liées dont on n'attend pas de lignes, avec la vérification dans un appel séparé. Sans
 `begin; … commit;` : `exec_sql` refuse les commandes de transaction. Cette clé donne un
-accès total à la base (DDL et suppressions comprises) : la règle ne change pas, on
-demande à Raphaël avant tout `drop`, `delete` massif ou `truncate`.
-
-Si `SUPABASE_SERVICE_ROLE_KEY_MELISSA` est absente de ton environnement, le script le dit
-et s'arrête : c'est que Raphaël n'a pas encore déposé cette clé dans les variables
-d'environnement de l'environnement cloud Claude Code (jamais dans le dépôt, jamais collée
-dans la conversation) — signale-le-lui plutôt que de repasser par l'outil MCP.
+accès total à la base — **celle de Jarvis, du cockpit, de Trieur-Data et de kir-site aussi** :
+ne jamais toucher à un autre schéma que `melissa`, et demander à Raphaël avant tout `drop`,
+`delete` massif ou `truncate`.
 
 ## Déployer une fonction serveur
 
-`scripts/deploy-fonction.sh photo-ia` — appelle l'API de gestion Supabase en HTTPS, avec
-`SUPABASE_ACCESS_TOKEN` pris dans l'environnement (jamais dans le dépôt). C'est le chemin à
-utiliser : les outils MCP marqués « exige une interaction humaine » rouvrent un pop-up à
-chaque appel, et aucun réglage ne le supprime.
+`scripts/deploy-fonction.sh melissa-photo-ia` — appelle l'API de gestion Supabase en HTTPS, avec
+`SUPABASE_ACCESS_TOKEN` pris dans l'environnement (jamais dans le dépôt). Les fonctions de Melissa
+sont préfixées `melissa-` dans le projet partagé (`melissa-photo-ia`, `melissa-embellish`,
+`melissa-cout-anthropic`) ; le dossier `supabase/functions/<nom>` porte le même nom.
 
-`verify_jwt` reste **false** pour `photo-ia` et `embellish`, volontairement : la clé
+`verify_jwt` reste **false** pour ces fonctions, volontairement : la clé
 publicable de l'application est elle-même un JWT valide, la vérification générique de Supabase
 laisserait donc passer n'importe qui. Le vrai contrôle est `requireUser` dans la fonction.
+
+Secrets lus par ces fonctions dans le projet partagé : `ANTHROPIC_API_KEY` (celle de Jarvis,
+déjà présente), `FAL_KEY` et `FAL_ADMIN_KEY` (retouche photo et solde fal), `ANTHROPIC_ADMIN_KEY`
+(dépense Anthropic, facultative).
+
+## Base de données (depuis le 6 déc. 2026)
+
+- Projet Supabase **partagé** `bexiyvmdbxcwxasgslxp` (« jarvis-assistant », Pro, eu-west-3) :
+  regroupement pour ne payer qu'un abonnement. Melissa y vit dans son propre **schéma `melissa`**
+  (table `melissa.app_data`, mêmes règles d'accès qu'avant), exposé dans l'API de données ; le CRM
+  le vise avec `createClient(..., {db:{schema:'melissa'}})`.
+- Stockage : buckets **`melissa-galerie`** (public : site vitrine) et **`melissa-client-docs`**
+  (privé). `melissa-galerie` accepte aussi les vidéos (mp4, mov, webm, 50 Mo) : l'ancien bucket
+  les refusait, et toute publication d'une réalisation avec vidéo échouait.
+- Compte de Melissa : `melnj.arch@gmail.com`, identifiant `7845882b-a6e1-4ddd-bf21-499a4e0f7a38`
+  dans ce projet (dossiers de stockage et colonne `owner` à ce nom), même mot de passe qu'avant.
+- L'ancien projet dédié `njaamykxnvohoesrtpvv` n'est plus utilisé par le code ; sa suppression
+  attend l'accord de Raphaël.
 
 ## Adresses du projet
 

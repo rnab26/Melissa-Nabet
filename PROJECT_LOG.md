@@ -2,6 +2,27 @@
 
 Journal des chantiers sur ce dépôt (CRM + générateur de devis, single-file `index.html`, hébergé sur GitHub Pages, sync via Supabase). Une section par chantier, mise à jour aux étapes importantes — pas un historique de chaque message. Chaque section a une liste "Notes / À faire" : cases cochées [x] = déjà fait, non cochées [ ] = pas encore traité.
 
+## Regroupement dans le projet Supabase partagé (6 déc. 2026)
+
+**Pourquoi** : Raphaël payait deux projets Supabase Pro (~34 $/mois) plus Neon pour FacePro ;
+objectif 25 $/mois sans perte de performance ni de sauvegarde. Melissa quitte son projet dédié
+`njaamykxnvohoesrtpvv` pour le projet partagé `bexiyvmdbxcwxasgslxp` (« jarvis-assistant »).
+
+**Fait** : schéma `melissa` (table `app_data`, règles d'accès identiques, temps réel), exposé dans
+l'API ; buckets `melissa-galerie` / `melissa-client-docs` ; 28 lignes et 500 fichiers (304,6 Mo)
+copiés, égalité des comptes et des tailles vérifiée ; adresses réécrites (hôte, bucket, identifiant
+de Melissa, 0 reste) ; compte `melnj.arch@gmail.com` (id `7845882b-…` dans le projet partagé, même
+mot de passe) ; fonctions `melissa-embellish`, `melissa-photo-ia`, `melissa-cout-anthropic`.
+`rapid-task` non reprise : aucun appel dans le code.
+
+**Bug trouvé au passage** : le bucket public n'acceptait que JPEG/JSON et 10 Mo — toute publication
+d'une réalisation contenant une vidéo échouait (aucune vidéo n'a jamais été publiée). Le nouveau
+bucket accepte mp4/mov/webm jusqu'à 50 Mo.
+
+**Reste** : clé fal (`FAL_KEY`) à recoller dans les secrets du projet partagé (illisible ailleurs) ;
+suppression de l'ancien projet après accord de Raphaël. Sauvegarde nocturne hors Supabase :
+dépôt privé `rnab26/sauvegardes-bases`.
+
 ## Authentification & synchronisation cloud
 
 **État** : connexion à un compte obligatoire. Le bouton "Continuer hors ligne" (mode anonyme, données locales uniquement) a été retiré de l'UI — c'est ce mode qui a causé une vraie perte de données quand l'utilisatrice a vidé le cache du navigateur. `loginOffline()` reste en JS pour les tests automatisés uniquement, jamais exposée dans l'UI de production.

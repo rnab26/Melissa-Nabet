@@ -12,7 +12,7 @@ habituelle (https://rnab26.github.io/melissa-nabet-site/) envoie les visiteurs c
 ## Le fichier à lire
 
 ```
-https://njaamykxnvohoesrtpvv.supabase.co/storage/v1/object/public/galerie/797ad2e5-a27a-45c3-a987-d4897d1cadbf/manifest.json
+https://bexiyvmdbxcwxasgslxp.supabase.co/storage/v1/object/public/melissa-galerie/7845882b-a6e1-4ddd-bf21-499a4e0f7a38/manifest.json
 ```
 
 Public, sans clé (n'en ajoute aucune). Il change à chaque publication depuis le CRM (cache 5 s) :
@@ -52,7 +52,7 @@ le lire à chaque visite ou avec une revalidation courte, comme aujourd'hui.
 `personnelle: true` (projet perso, à ranger à part), `i18n.en/he` (`title`, `lieu`, `mission`,
 `texte`), `photos[]` (`full`, `thumb`, `w`, `h`, `cover: true` pour la couverture, `caption` =
 légende, `i18n.en/he.caption`). Chemins d'images relatifs à
-`https://njaamykxnvohoesrtpvv.supabase.co/storage/v1/object/public/galerie/`.
+`https://bexiyvmdbxcwxasgslxp.supabase.co/storage/v1/object/public/melissa-galerie/`.
 
 À ajouter si ce n'est pas déjà fait : les **légendes de photos** (`caption`) et les **traductions**
 (`i18n`) du nom, du lieu, de la mission et de la description.
