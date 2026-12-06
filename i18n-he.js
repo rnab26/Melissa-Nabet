@@ -1352,6 +1352,7 @@ const UI_HE={
   "« Forcer » renvoie toutes les données de":"„כפייה” שולחת את כל הנתונים מה",
   "appareil vers le cloud, puis recharge.":"מכשיר לענן, ואז טוענת מחדש.",
   "Forcer la synchronisation":"כפיית סנכרון",
+  "Compte":"חשבון",
   "Se déconnecter (changer de compte)":"התנתקות (החלפת חשבון)",
   "erreur ({1})":"שגיאה ({1})",
   "Hors ligne : la place occupée ne peut pas être mesurée.":"לא מקוון: לא ניתן למדוד את המקום התפוס.",

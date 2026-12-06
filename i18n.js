@@ -1404,6 +1404,7 @@ const UI_EN={
   '« Forcer » renvoie toutes les données de':'“Force” sends all the data of',
   'appareil vers le cloud, puis recharge.':'this device to the cloud, then reloads.',
   'Forcer la synchronisation':'Force the sync',
+  'Compte':'Account',
   'Se déconnecter (changer de compte)':'Sign out (switch account)',
   'erreur ({1})':'error ({1})',
   'Hors ligne : la place occupée ne peut pas être mesurée.':'Offline: the space used cannot be measured.',
