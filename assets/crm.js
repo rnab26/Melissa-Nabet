@@ -10317,6 +10317,61 @@ async function askPublishRealisation(r){
 /* Publier, c'est écrire des IMAGES puis un MANIFESTE. Le plan (`realisationPublishPlan`)
    dit exactement ce qui change ; on n'écrit que ça, et on garde trace de ce qui vient d'être
    remplacé pour pouvoir y revenir en un geste. */
+/* SUIVI VISIBLE D'UNE PUBLICATION (6 déc. 2026). Raphaël : « il n'y a aucune indication sur
+   le temps de chargement pour envoyer les photos sur le site ». Le seul signe était le texte du
+   bouton, souvent hors de l'écran : avec 62 photos à rendre et envoyer depuis une tablette, on
+   croyait la publication finie (ou plantée), on quittait la page… et elle s'arrêtait sans rien
+   dire. D'où un panneau : photo n sur N, barre, temps restant estimé sur les photos déjà
+   envoyées, écran gardé allumé, avertissement si l'on quitte la page, bouton « Arrêter » (le
+   site ne change qu'à l'écriture du manifeste, tout à la fin : arrêter ne casse rien), et un
+   bilan clair à la fin, réussite ou échec. En lot (« Tout republier »), le lot a déjà son
+   propre écran : ce panneau ne s'ouvre pas. */
+let _pubSuivi=null;
+function pubAvantQuitter(e){e.preventDefault();e.returnValue='';return '';}
+function pubDuree(ms){
+  const s=Math.max(1,Math.round(ms/1000));
+  if(s<60)return s+' s';
+  const m=Math.floor(s/60),r=s%60;
+  return r?(m+' min '+r+' s'):(m+' min');
+}
+function pubSuiviOuvrir(r){
+  if(_pubLot)return;
+  _pubSuivi={id:r.id,titre:(r.title||'').trim(),total:0,done:0,debut:0,stop:false};
+  openModal(`<h3>Publication sur le site</h3>
+    <p class="msub" id="pub-titre"></p>
+    <p id="pub-etape" style="margin:10px 0 6px;font-weight:600;">Préparation…</p>
+    <div class="rz-bar"><i id="pub-bar"></i></div>
+    <p class="msub" id="pub-temps" style="margin-top:6px;">Calcul du temps restant…</p>
+    <p class="brand-media-hint" style="margin-top:10px;">Garde cet écran ouvert jusqu’à la fin : si tu quittes la page ou fermes l’application, la publication s’arrête. Le site ne change qu’à la toute fin.</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="mini" id="pub-stop">Arrêter</button></div>`);
+  const t=$('pub-titre');if(t)t.textContent='« '+(_pubSuivi.titre||'Réalisation sans titre')+' »';
+  const b=$('pub-stop');
+  if(b)b.addEventListener('click',()=>{if(!_pubSuivi)return;_pubSuivi.stop=true;b.disabled=true;const e=$('pub-etape');if(e)e.textContent='Arrêt après la photo en cours…';});
+  window.addEventListener('beforeunload',pubAvantQuitter);
+}
+function pubSuiviPeindre(etape){
+  const S=_pubSuivi;if(!S)return;
+  const e=$('pub-etape');if(e&&!S.stop)e.textContent=etape;
+  const bar=$('pub-bar');if(bar)bar.style.width=(S.total?Math.round(S.done/S.total*100):0)+'%';
+  const tp=$('pub-temps');
+  if(tp){
+    if(!S.total)tp.textContent='';
+    else if(!S.done)tp.textContent='Calcul du temps restant…';
+    else{
+      const passe=Date.now()-S.debut,reste=passe/S.done*(S.total-S.done);
+      tp.textContent=S.done>=S.total?('Photos envoyées en '+pubDuree(passe)):('Temps restant estimé : environ '+pubDuree(reste)+' · écoulé : '+pubDuree(passe));
+    }
+  }
+}
+function pubSuiviArrete(){if(_pubSuivi&&_pubSuivi.stop){const e=new Error('arrêtée à votre demande');e.arretVoulu=true;throw e;}}
+/* Fin : le panneau se ferme. Le résultat reste là où on le regarde ensuite — le message
+   (toast) et, surtout, la fiche de la réalisation : « en ligne » avec le lien du site, ou le
+   détail de l'échec, affiché jusqu'au prochain essai (_pubLastError). */
+function pubSuiviFin(){
+  window.removeEventListener('beforeunload',pubAvantQuitter);
+  const S=_pubSuivi;_pubSuivi=null;
+  if(S&&$('pub-etape'))closeModal();
+}
 async function publishRealisation(r,opts){
   if(!(sb&&sbUser&&ownerId)){toast('Connexion requise');return;}
   if(!(r.photos||[]).length){toast('Aucune photo à publier');return;}
@@ -10339,6 +10394,8 @@ async function publishRealisation(r,opts){
      (`syncRealisationFicheEnLigne`) se met en pause pour ce projet plutôt que d'écrire
      par-dessus — les deux touchent la même fiche du manifeste. */
   _publishingIds.add(r.id);
+  pubSuiviOuvrir(r);
+  const ecranPub=await garderEcranAllume();
   try{
     const folder=ownerId+'/'+r.id;
     const plan=realisationPublishPlan(r);
@@ -10361,6 +10418,8 @@ async function publishRealisation(r,opts){
     };
     const aEcrire=plan.photos.filter(x=>!estGardee(x)&&(tout||x.etat!=='inchangee'
       ||!(presents&&presents.has(x.full.split('/').pop())&&presents.has(x.thumb.split('/').pop()))));
+    if(_pubSuivi){_pubSuivi.total=aEcrire.length;_pubSuivi.debut=Date.now();}
+    pubSuiviPeindre(aEcrire.length?('Photo 1 sur '+aEcrire.length+' — préparation'):'Mise à jour de la fiche…');
     const entries=[];
     /* Les identités publiées sont préparées ici mais POSÉES plus bas, après l'écriture du
        manifeste. Tant qu'il n'est pas écrit, le site ne sait rien de ces images : les
@@ -10375,8 +10434,10 @@ async function publishRealisation(r,opts){
       const doit=!laisser&&aEcrire.indexOf(x)>=0;
       let w=(p.pub&&p.pub.w)||p.w||0,h=(p.pub&&p.pub.h)||p.h||0;
       if(doit){
+        pubSuiviArrete();
         ecrites++;
         if(btn)btn.textContent='Publication '+ecrites+'/'+aEcrire.length+'…';
+        pubSuiviPeindre('Photo '+ecrites+' sur '+aEcrire.length+' — rendu et envoi');
         const img=await loadPhotoImage(p.id,{thumb:false});
         /* Sauter en silence une photo illisible renumérotait toute la suite de la galerie :
            les photos d'après changeaient d'adresse, et le site montrait « les anciennes ».
@@ -10403,6 +10464,7 @@ async function publishRealisation(r,opts){
           if(error)throw error;
         };
         await up(x.full,bigBlob);await up(x.thumb,smallBlob);
+        if(_pubSuivi){_pubSuivi.done++;pubSuiviPeindre('Photo '+Math.min(ecrites+1,aEcrire.length)+' sur '+aEcrire.length+' — rendu et envoi');}
       }
       /* `plan.coverId` et non `r.cover` : si la couverture choisie a été écartée du site,
          c'est la première photo publiée qui la remplace — décidé une fois, dans le plan. */
@@ -10434,6 +10496,8 @@ async function publishRealisation(r,opts){
     /* Vidéos : envoyées TELLES QUELLES, une seule fois — pas de « gardée »/« changée » à
        distinguer (pas de retouche), donc pas de version à comparer : une vidéo déjà connue
        de `r.pub.vids` n'est simplement pas renvoyée. */
+    pubSuiviArrete();
+    if((r.videos||[]).length)pubSuiviPeindre('Envoi des vidéos…');
     const videoEntries=[];
     const vidsAvant=new Set((r.pub&&Array.isArray(r.pub.vids))?r.pub.vids:[]);
     for(const v of (r.videos||[])){
@@ -10470,6 +10534,8 @@ async function publishRealisation(r,opts){
       }catch(e){console.error('image de partage',e);}
     }
 
+    pubSuiviArrete();
+    pubSuiviPeindre('Mise en ligne de la fiche…');
     const man=await readManifest();
     man.site=emptyManifest().site;
     man.updatedAt=new Date().toISOString();
@@ -10526,8 +10592,9 @@ async function publishRealisation(r,opts){
     _pubLastError=null;storageInvalidate();
     saveRealisations();renderRealisations();
     toast(ecrites?('Publié — '+ecrites+' photo(s) mise(s) à jour'):'Publié — aucune image à réécrire');
+    pubSuiviFin();
   }catch(e){
-    console.error('publication',e);
+    if(!(e&&e.arretVoulu))console.error('publication',e); /* un arrêt demandé n'est pas une panne */
     /* Une publication dure plusieurs secondes et peut échouer en cours : un message qui
        s'efface au bout de trois secondes se rate. Celui-ci reste jusqu'à la prochaine
        tentative. */
@@ -10537,9 +10604,12 @@ async function publishRealisation(r,opts){
     _pubLastError='Publication interrompue : '+((e&&e.message)||'erreur')+'. Le site n’a pas été modifié — vous pouvez réessayer.';
     renderRealisations();
     toast('Échec de la publication — le détail reste affiché');
+    pubSuiviFin();
     if(btn){btn.disabled=false;btn.textContent=r.published?'✓ En ligne — republier':'🌐 Publier sur le site';}
   }finally{
     _publishingIds.delete(r.id);
+    if(ecranPub)try{await ecranPub.release();}catch(e){}
+    window.removeEventListener('beforeunload',pubAvantQuitter);
   }
 }
 
