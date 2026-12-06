@@ -1219,6 +1219,44 @@ const pub = await page.evaluate(async () => {
 });
 check('Publication : la réalisation est marquée en ligne', pub.publie);
 
+// --- SUIVI VISIBLE DE LA PUBLICATION (6 déc. 2026, « aucune indication sur le temps de
+//     chargement ») : panneau photo n sur N, barre, temps restant, avertissement en quittant
+//     la page, bilan final ; « Arrêter » ne touche pas au site.
+const suiviPub = await page.evaluate(async () => {
+  const r = realisations[0];
+  const vus = new Set(), temps = new Set(), barres = new Set();
+  let avertit = false;
+  const obs = new MutationObserver(() => {
+    const e = document.getElementById('pub-etape'); if (e) vus.add(e.textContent);
+    const t = document.getElementById('pub-temps'); if (t && t.textContent) temps.add(t.textContent);
+    const b = document.getElementById('pub-bar'); if (b) barres.add(b.style.width);
+    if (e && !avertit) { const ev = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev); avertit = ev.defaultPrevented; }
+  });
+  obs.observe(document.getElementById('modal'), { subtree: true, childList: true, characterData: true, attributes: true });
+  await publishRealisation(r, { tout: true });
+  obs.disconnect();
+  const fin = { ferme: !document.getElementById('overlay').classList.contains('open'), toast: (document.getElementById('toast') || {}).textContent || '', publie: r.published === true };
+  const ev2 = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(ev2);
+  // Arrêter dès la première photo : rien ne doit partir dans le manifeste.
+  const manAvant = await window.__files.get([...window.__files.keys()].find(k => k.endsWith('manifest.json'))).text();
+  const stopper = new MutationObserver(() => { const b = document.getElementById('pub-stop'); if (b && !b.disabled) b.click(); });
+  stopper.observe(document.getElementById('modal'), { subtree: true, childList: true });
+  await publishRealisation(r, { tout: true });
+  stopper.disconnect();
+  const finStop = { ferme: !document.getElementById('overlay').classList.contains('open'), err: _pubLastError || '' };
+  const manApres = await window.__files.get([...window.__files.keys()].find(k => k.endsWith('manifest.json'))).text();
+  _pubLastError = null;
+  return { vus: [...vus], temps: [...temps], barres: [...barres], avertit, fin, apresQuitter: ev2.defaultPrevented, finStop, manInchange: manAvant === manApres, n: r.photos.length };
+});
+check('Suivi : « Photo n sur N » s’affiche pendant la publication', suiviPub.vus.some(t => /^Photo \d+ sur \d+/.test(t)), suiviPub.vus.slice(0, 4).join(' | '));
+check('Suivi : la barre avance', suiviPub.barres.some(w => w && w !== '0%'), suiviPub.barres.join(','));
+check('Suivi : un temps restant estimé est donné', suiviPub.temps.some(t => /Temps restant estimé|Photos envoyées en/.test(t)), suiviPub.temps.slice(-2).join(' | '));
+check('Suivi : quitter la page pendant l’envoi déclenche l’avertissement du navigateur', suiviPub.avertit);
+check('Suivi : à la fin le panneau se ferme et le résultat est dit (« Publié — n photo(s) »)', suiviPub.fin.ferme && /Publié — \d+ photo/.test(suiviPub.fin.toast) && suiviPub.fin.publie, JSON.stringify(suiviPub.fin));
+check('Suivi : plus d’avertissement une fois la publication finie', !suiviPub.apresQuitter);
+check('Suivi : « Arrêter » interrompt et le dit (message gardé dans la fiche)', suiviPub.finStop.ferme && /Publication interrompue : arrêtée à votre demande/.test(suiviPub.finStop.err), JSON.stringify(suiviPub.finStop).slice(0, 160));
+check('Suivi : « Arrêter » ne modifie pas le site (manifeste inchangé)', suiviPub.manInchange);
+
 // --- ÉTAT DE PUBLICATION PHOTO PAR PHOTO. « Le projet est en ligne » ne dit pas si LA photo
 //     ajoutée après coup y est : c'est exactement ce qui manquait pour savoir quoi republier.
 const etatsPhotos = await page.evaluate(async () => {
