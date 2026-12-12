@@ -1636,10 +1636,22 @@ const lotSite = await page.evaluate(async () => {
   document.querySelector('.rz-selbar [data-site]').click();
   await new Promise(x => setTimeout(x, 250));
   const choix = [...document.querySelectorAll('#modal .btn')].map(b => b.textContent.trim());
-  document.querySelector('#modal [data-only]').click();
-  await new Promise(x => setTimeout(x, 350));
+  const desactives = [...document.querySelectorAll('#modal .btn[disabled]')].length;
+  document.querySelector('#modal [data-pub]').click();
+  await new Promise(x => setTimeout(x, 450));
+  const confirmation = (document.querySelector('#modal h3') || {}).textContent || '';
+  closeModal();
+  // TOUTES les photos cochées : le bouton principal doit rester actif et publier
+  rzToggleSelectMode(true);
+  r.photos.forEach(p => { if (!_rzSel.has(p.id)) rzToggleSel(p.id); });
+  await new Promise(x => setTimeout(x, 200));
+  document.querySelector('.rz-selbar [data-site]').click();
+  await new Promise(x => setTimeout(x, 250));
+  const btTout = document.querySelector('#modal [data-pub]');
+  const tout = { libelle: btTout.textContent.trim(), actif: !btTout.disabled };
+  closeModal(); _rzSel.clear(); _rzSelMode = false;
   const plan = realisationPublishPlan(r);
-  return { sansSel, choix,
+  return { sansSel, choix, desactives, confirmation, tout,
     surLeSite: photosPubliees(r).map(p => p.id),
     garde: r.photos[0].id, total: r.photos.length,
     ecartees: plan.ecartees, modeQuitte: _rzSelMode === false,
@@ -1647,10 +1659,14 @@ const lotSite = await page.evaluate(async () => {
 });
 check('Sélection : la barre porte une action « Site », désactivée tant que rien n’est coché',
   lotSite.sansSel.bouton && lotSite.sansSel.desactive, JSON.stringify(lotSite.sansSel));
-check('Sélection : elle propose les trois gestes, sans en mélanger deux',
-  lotSite.choix.some(t => /Ne publier que/.test(t)) && lotSite.choix.some(t => /Remettre/.test(t))
-  && lotSite.choix.some(t => /Retirer/.test(t)), JSON.stringify(lotSite.choix));
-check('Sélection : « ne publier que celles-ci » écarte VRAIMENT toutes les autres',
+check('Sélection : deux gestes clairs — publier ou retirer —, aucun bouton désactivé',
+  lotSite.choix.length === 2 && /Publier uniquement cette photo sur le site/.test(lotSite.choix[0])
+  && /Retirer/.test(lotSite.choix[1]) && lotSite.desactives === 0, JSON.stringify(lotSite.choix));
+check('Sélection : « Publier » ouvre VRAIMENT la publication (écran de confirmation)',
+  /^Publier|^Republier/.test(lotSite.confirmation.trim()), lotSite.confirmation);
+check('Sélection : toutes les photos cochées — le bouton publie, il n’est pas grisé',
+  lotSite.tout.actif && /^🌐 Publier ces \d+ photos sur le site$/.test(lotSite.tout.libelle), JSON.stringify(lotSite.tout));
+check('Sélection : « publier uniquement celles-ci » écarte VRAIMENT toutes les autres',
   lotSite.surLeSite.length === 1 && lotSite.surLeSite[0] === lotSite.garde
   && lotSite.ecartees === lotSite.total - 1, JSON.stringify(lotSite));
 check('Sélection : le mode sélection se referme, et l’historique garde la trace',

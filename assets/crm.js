@@ -7305,42 +7305,52 @@ function rzAskSelectionSite(r){
   const n=photos.length;
   if(!n)return;
   const autres=(r.photos||[]).length-n;
-  const dejaHors=photos.filter(p=>p.horsSite).length;
-  const appliquer=(fn,msg)=>{
-    fn();
-    r.updatedAt=Date.now();saveRealisations();renderRealisations();
-    toast(msg+(r.published?' — republiez pour mettre le site à jour':''));
-  };
-  openModal(`<button class="modal-x" onclick="closeModal()">×</button>
-    <h3>Le site et ces ${n} photo${n>1?'s':''}</h3>
-    <p class="msub">Ce réglage dit ce qui part sur le site public. Rien n’est envoyé maintenant : la page en ligne ne change qu’à la publication.</p>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
-      <button class="btn btn-primary" data-only ${autres?'':'disabled'}>🌐 Ne publier que ces ${n} photo${n>1?'s':''}</button>
-      <button class="btn btn-onlight" data-add ${dejaHors?'':'disabled'}>➕ Remettre ces ${n} sur le site</button>
-      <button class="btn btn-onlight" data-off ${dejaHors===n?'disabled':''}>🚫 Retirer ces ${n} du site</button>
-    </div>
-    <p class="msub" style="margin-top:12px">« Ne publier que celles-ci » écarte les ${autres} autre${autres>1?'s':''} photo${autres>1?'s':''} de cette réalisation. Aucune n’est supprimée : elles restent dans le CRM et dans vos sauvegardes, et se remettent en ligne du même geste.</p>`);
-  const m=$('modal');
+  const pl=n>1?'s':'';
+  const lot=n>1?('ces '+n+' photos'):'cette photo';
+  /* 12 déc. 2026 — Raphaël : « j'ai toujours ces deux options qui prêtent clairement à
+     confusion, je ne sais pas sur laquelle cliquer ». Cette fenêtre ne faisait que COCHER
+     des photos (« Ne publier que… », « Remettre… ») : rien ne partait, la phrase grise qui le
+     disait passait inaperçue, et avec toutes les photos sélectionnées les deux boutons du
+     haut étaient désactivés sans que ça se voie. Résultat constaté : 62 photos jamais
+     envoyées, aucun envoi vers le seau depuis le 6 déc. Désormais le bouton principal
+     PUBLIE (écran de confirmation puis panneau de progression), et un bouton qui ne
+     servirait à rien n'est pas affiché du tout. */
   const marquer=(liste,hors)=>liste.forEach(p=>{
     if(!!p.horsSite===hors)return;
     p.horsSite=hors;photoTouch(p,hors?'horssite':'sursite','');
   });
-  m.querySelector('[data-only]').addEventListener('click',()=>{
+  const appliquer=fn=>{
+    fn();_rzSel.clear();_rzSelMode=false;
+    r.updatedAt=Date.now();saveRealisations();renderRealisations();
+  };
+  const restantes=(r.photos||[]).filter(p=>!p.horsSite&&!photos.includes(p)).length;
+  openModal(`<button class="modal-x" onclick="closeModal()">×</button>
+    <h3>Le site et ${lot}</h3>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <button class="btn btn-primary" data-pub>🌐 ${autres?('Publier uniquement '+lot):('Publier '+lot)} sur le site</button>
+      <button class="btn btn-onlight" data-off>🚫 Retirer ${lot} du site</button>
+    </div>
+    <p class="msub" style="margin-top:12px">${autres
+      ? ('« Publier » met en ligne '+lot+' et écarte les '+autres+' autre'+(autres>1?'s':'')+' de cette réalisation. ')
+      : '« Publier » met ces photos en ligne. '}Un écran récapitule ce qui part, puis une barre montre l’envoi photo par photo. Aucune photo n’est supprimée du CRM.</p>`);
+  const m=$('modal');
+  m.querySelector('[data-pub]').addEventListener('click',()=>{
     closeModal();
     const gardes=new Set(photos.map(p=>p.id));
     appliquer(()=>{
       marquer(photos,false);
       marquer((r.photos||[]).filter(p=>!gardes.has(p.id)),true);
-      _rzSel.clear();_rzSelMode=false;
-    },'Seules ces '+n+' photo(s) partiront sur le site');
-  });
-  m.querySelector('[data-add]').addEventListener('click',()=>{
-    closeModal();
-    appliquer(()=>{marquer(photos,false);_rzSel.clear();_rzSelMode=false;},n+' photo(s) remise(s) sur le site');
+    });
+    askPublishRealisation(r);
   });
   m.querySelector('[data-off]').addEventListener('click',()=>{
     closeModal();
-    appliquer(()=>{marquer(photos,true);_rzSel.clear();_rzSelMode=false;},n+' photo(s) retirée(s) du site');
+    appliquer(()=>marquer(photos,true));
+    /* Retirer du site ne vaut que si le site est mis à jour. S'il reste des photos à
+       montrer, on enchaîne sur la publication ; sinon la réalisation n'a jamais été en
+       ligne, ou tout serait retiré : on le dit simplement. */
+    if(r.published&&restantes>0)askPublishRealisation(r);
+    else toast(n+' photo'+pl+' écartée'+pl+' du site'+(r.published?' — plus aucune photo à montrer : rien n’a été envoyé':''));
   });
 }
 
