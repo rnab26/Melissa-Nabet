@@ -986,12 +986,25 @@ function choisirFichiers(opts,onFiles){
   const ranger=()=>{if(range)return;range=true;window.removeEventListener('focus',plusTard);
     setTimeout(()=>{if(inp.parentNode)inp.parentNode.removeChild(inp);},0);};
   /* Annulation : aucun `change` n'arrive. Le retour du focus sur la fenêtre est le seul
-     signal disponible — on laisse un délai, `focus` précédant parfois `change`. */
-  const plusTard=()=>setTimeout(()=>{if(!inp.files||!inp.files.length)ranger();},1200);
+     signal disponible — on laisse un délai, `focus` précédant parfois `change`.
+     `o.attente` (imports de photos et vidéos) : le retour dans la page ne veut PAS dire
+     « annulé ». Le téléphone peut encore télécharger les fichiers choisis (Drive, Google
+     Photos) pendant de longues secondes avant de les remettre à la page. On affiche alors
+     « Récupération des fichiers… » et l'on garde l'entrée jusqu'au `change` — ou jusqu'à
+     l'événement `cancel`, que Chrome émet quand le sélecteur est vraiment annulé. */
+  const finAttente=()=>{if(o.attente&&_rzRecup){_rzRecup=null;importFlottant();}};
+  const plusTard=()=>setTimeout(()=>{
+    if(inp.files&&inp.files.length)return;
+    if(o.attente&&!range){_rzRecup={depuis:Date.now()};importFlottant();
+      setTimeout(()=>{if(!range){finAttente();ranger();}},15*60000);return;}
+    ranger();
+  },o.attente?700:1200);
+  inp.addEventListener('cancel',()=>{finAttente();ranger();});
   inp.addEventListener('change',()=>{
     const f=inp.files;
     ranger();
     if(f&&f.length)onFiles(f);
+    else finAttente();
   });
   window.addEventListener('focus',plusTard);
   document.body.appendChild(inp);
@@ -4899,8 +4912,9 @@ async function importerLotPhotos(obj,files,rendre,sauver,voirDoublons){
   }
   const refus=[],doublons=[],ressemblantes=[];let n=0;
   _rzImportReport=null;
-  _rzImport={total:list.length,done:0,name:(list[0].name||'')};
-  rendre();
+  _rzRecup=null;
+  _rzImport={total:list.length,done:0,name:(list[0].name||''),etape:'Préparation de l’import de '+list.length+' photo'+(list.length>1?'s':'')+'…'};
+  rendre();paintImportProgress();
   /* Session renouvelée d'avance : elle n'expirera pas au milieu du lot. */
   await assurerSession(false);
   const ecran=await garderEcranAllume();
@@ -4908,6 +4922,7 @@ async function importerLotPhotos(obj,files,rendre,sauver,voirDoublons){
     /* Les anciennes photos reçoivent leur empreinte AVANT le lot : sinon une photo déjà là
        depuis septembre ne serait pas reconnue. */
     if(await completerEmpreintes(obj))sauver();
+    _rzImport.etape='';_rzImport.debut=Date.now();paintImportProgress();
     for(const file of list){
       _rzImport.name=file.name||'photo';paintImportProgress();
       const meme=photoDejaImportee(obj,file);
@@ -4930,7 +4945,7 @@ async function importerLotPhotos(obj,files,rendre,sauver,voirDoublons){
   }finally{
     if(ecran)try{await ecran.release();}catch(e){}
   }
-  _rzImport=null;
+  _rzImport=null;importFlottant();
   /* Le bilan reste à l'écran dès qu'une photo n'est PAS entrée, en double ou refusée :
      c'est la seule trace de ce qui a été écarté, et de pourquoi. */
   _rzImportReport=(refus.length||doublons.length||ressemblantes.length)?{n,refus,doublons,ressemblantes,voirDoublons}:null;
@@ -4946,7 +4961,54 @@ async function addPhotosToRealisation(r,files){
 }
 /* Mise à jour en place : re-rendre toute la grille à chaque fichier relancerait le rendu
    WebGL de toutes les vignettes déjà présentes, ce qui ralentit l'import qu'on affiche. */
+/* ---- SUIVI D'IMPORT TOUJOURS VISIBLE (15 déc. 2026) ----
+   Melissa : « lorsque j'importe, il n'y a aucun signe d'import de photos et je ne peux pas
+   savoir où ça en est ». Deux trous, constatés dans le code :
+   1. le bandeau de progression était posé EN HAUT de la fiche, alors que les tuiles
+      d'import sont EN BAS, sous toute la galerie : on lançait l'import et on ne voyait rien ;
+   2. depuis Drive, le téléphone télécharge chaque fichier AVANT de le donner à la page —
+      avec 80 photos, une longue attente sans le moindre signe.
+   D'où ce panneau FLOTTANT, fixé au-dessus de la barre du bas, quel que soit l'endroit où
+   l'on se trouve dans la page : d'abord « Récupération des fichiers… » (attente du
+   téléphone), puis « Photo n sur N », barre, temps restant estimé. Il disparaît à la fin ;
+   le bilan habituel prend le relais. Le nombre de photos d'un lot n'a aucune limite. */
+let _rzRecup=null;   /* {depuis} : sélecteur refermé, fichiers en cours de récupération par le téléphone */
+function importFlottant(){
+  let el=document.getElementById('import-flottant');
+  if(!_rzImport&&!_rzRecup){if(el)el.remove();return;}
+  if(!el){
+    el=document.createElement('div');el.id='import-flottant';el.className='import-flottant';el.setAttribute('role','status');
+    el.innerHTML='<div class="if-haut"><b class="if-txt"></b><button type="button" class="if-x" aria-label="Fermer">×</button></div>'
+      +'<div class="rz-bar"><i></i></div><div class="if-sub"></div>';
+    el.querySelector('.if-x').addEventListener('click',()=>{_rzRecup=null;importFlottant();});
+    document.body.appendChild(el);
+  }
+  const nav=document.getElementById('navbas');
+  /* `offsetParent` vaut null pour un élément `position:fixed` : on lit le style affiché. */
+  const hNav=nav&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().height:0;
+  el.style.bottom='calc('+Math.round(hNav+10)+'px + '+(hNav?'0px':'env(safe-area-inset-bottom,0px)')+')';
+  const txt=el.querySelector('.if-txt'),sub=el.querySelector('.if-sub'),bar=el.querySelector('.rz-bar'),x=el.querySelector('.if-x');
+  if(_rzImport){
+    const {total,done,name,type,debut,etape}=_rzImport;
+    const mot=type||'photo';
+    x.hidden=true;bar.classList.remove('rz-bar-attente');
+    txt.textContent=etape?etape:(done>=total?('Enregistrement des '+total+' '+mot+'s…'):(mot[0].toUpperCase()+mot.slice(1)+' '+Math.min(done+1,total)+' sur '+total));
+    bar.querySelector('i').style.width=(etape?0:Math.round(done/total*100))+'%';
+    let reste='';
+    if(debut&&done>0&&done<total){
+      const ms=(Date.now()-debut)/done*(total-done);
+      reste=' · encore environ '+(typeof pubDuree==='function'?pubDuree(ms):Math.round(ms/1000)+' s');
+    }
+    const debutTxt=(name&&!etape?name:'')+reste;
+    sub.textContent=debutTxt?(debutTxt+' — garde cette page ouverte.'):'Garde cette page ouverte jusqu’à la fin.';
+  }else{
+    x.hidden=false;bar.classList.add('rz-bar-attente');
+    txt.textContent='Récupération des fichiers…';
+    sub.textContent='Le téléphone télécharge les fichiers choisis (depuis Drive, ça peut prendre un moment). L’import démarre tout seul — garde cette page ouverte. Si tu as annulé, ferme ce message.';
+  }
+}
 function paintImportProgress(){
+  importFlottant();
   const box=document.getElementById('rz-import');
   if(!box||!_rzImport)return;
   const {total,done,name,type}=_rzImport;
@@ -4993,22 +5055,23 @@ async function addVideosToRealisation(r,files){
   r.videos=r.videos||[];
   const refus=[];let n=0;
   _rzImportReport=null;
-  _rzImport={total:list.length,done:0,name:(list[0].name||''),type:'vidéo'};
-  renderRealisations();
+  _rzRecup=null;
+  _rzImport={total:list.length,done:0,name:(list[0].name||''),type:'vidéo',debut:Date.now()};
+  renderRealisations();paintImportProgress();
   for(const file of list){
     _rzImport.name=file.name||'vidéo';paintImportProgress();
     const why=await importOneVideo(r,file);
     if(why)refus.push({name:file.name||'vidéo',why});else n++;
     _rzImport.done++;paintImportProgress();
   }
-  _rzImport=null;
+  _rzImport=null;importFlottant();
   _rzImportReport=refus.length?{n,refus,type:'vidéo'}:null;
   r.updatedAt=Date.now();
   saveRealisations();renderRealisations();
   if(n)toast(n+' vidéo(s) ajoutée(s)');
 }
 function rzPickVideos(r){
-  choisirFichiers({multiple:true,accept:'video/*'},files=>addVideosToRealisation(r,files));
+  choisirFichiers({multiple:true,attente:true,accept:'video/*'},files=>addVideosToRealisation(r,files));
 }
 async function deleteVideo(r,v){
   askConfirm('Retirer la vidéo « '+(v.name||'vidéo')+' » ?'+(r.published?' Elle sera retirée du site à la prochaine republication.':''),async()=>{
@@ -5064,7 +5127,7 @@ function buildImportPanel(){
   return null;
 }
 function rzPickPhotos(r){
-  choisirFichiers({multiple:true,accept:'image/*'},files=>addPhotosToRealisation(r,files));
+  choisirFichiers({multiple:true,attente:true,accept:'image/*'},files=>addPhotosToRealisation(r,files));
 }
 /* ---- IMPORTER DEPUIS GOOGLE DRIVE (ou Fichiers) ----
    Melissa, 15 déc. 2026 : « quand je clique sur importer des photos, je n'ai pas l'option
@@ -5084,12 +5147,13 @@ function estFichierImage(f){
   return t?/^image\//.test(t):EXT_IMAGE.test(f.name||'');
 }
 function choisirImagesDepuisDrive(onImages){
-  choisirFichiers({multiple:true,accept:'image/*,application/pdf'},files=>{
+  choisirFichiers({multiple:true,attente:true,accept:'image/*,application/pdf'},files=>{
     const tous=Array.from(files||[]);
     const images=tous.filter(estFichierImage);
     const ecartes=tous.length-images.length;
     if(ecartes)toast(ecartes+' fichier'+(ecartes>1?'s':'')+' ignoré'+(ecartes>1?'s':'')+' : ce n’est pas une image');
     if(images.length)onImages(images);
+    else if(_rzRecup){_rzRecup=null;importFlottant();}
   });
 }
 function tuileImportDrive(onClick){
@@ -6369,7 +6433,7 @@ function buildProduitPhotos(p){
   return wrap;
 }
 function btPickPhotos(p){
-  choisirFichiers({multiple:true,accept:'image/*'},files=>addPhotosToProduit(p,files));
+  choisirFichiers({multiple:true,attente:true,accept:'image/*'},files=>addPhotosToProduit(p,files));
 }
 /* Même moteur d'import que les réalisations : `importOnePhoto` ne connaît que « un objet
    qui a des photos ». Le seul écart est ce qu'on sauvegarde et ce qu'on redessine. */

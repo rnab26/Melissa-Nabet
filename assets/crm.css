@@ -906,6 +906,14 @@
   .rz-import-txt{font-size:12.5px;color:var(--stone-deep);margin-bottom:7px;}
   .rz-bar{height:6px;border-radius:3px;background:rgba(61,57,52,.14);overflow:hidden;}
   .rz-bar i{display:block;height:100%;background:var(--oxblood);width:0;transition:width .2s;}
+  /* Suivi d'import flottant : visible où qu'on soit dans la page (voir importFlottant). */
+  .import-flottant{position:fixed;left:12px;right:12px;z-index:80;max-width:520px;margin:0 auto;background:var(--paper,#f8f6f2);color:var(--ink);border:1px solid var(--stone-light);border-radius:10px;padding:11px 13px 10px;box-shadow:0 8px 28px rgba(0,0,0,.22);font-family:'Inter',sans-serif;}
+  .import-flottant .if-haut{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
+  .import-flottant .if-txt{font-size:14px;font-weight:600;}
+  .import-flottant .if-x{border:none;background:none;font-size:20px;line-height:1;color:var(--stone);cursor:pointer;padding:0 2px;}
+  .import-flottant .if-sub{font-size:12px;color:var(--stone-deep);margin-top:7px;line-height:1.4;overflow-wrap:anywhere;}
+  .rz-bar.rz-bar-attente i{width:35% !important;animation:rzAttente 1.3s ease-in-out infinite;}
+  @keyframes rzAttente{0%{transform:translateX(-100%);}100%{transform:translateX(290%);}}
   .rz-refus{list-style:none;margin:8px 0 10px;padding:0;font-size:12px;line-height:1.5;}
   .rz-refus li{padding:5px 0;border-top:1px solid rgba(61,57,52,.12);}
   /* Les styles de `.fld` ne visent que `label.fld` : ce bloc porte des boutons radio,

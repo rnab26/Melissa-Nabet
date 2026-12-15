@@ -67,6 +67,50 @@ check('Seules les images atteignent l’import (JPEG typé, HEIC sans type)',
   JSON.stringify(res.recus) === JSON.stringify(['salon.jpg', 'cuisine.HEIC']), JSON.stringify(res.recus));
 check('Les fichiers écartés sont annoncés', /2 fichiers ignorés/.test(res.toastTxt), res.toastTxt);
 check('Le bouton habituel reste sur la galerie (image/* seul)', res.acceptGalerie === 'image/*', res.acceptGalerie);
+
+// --- SUIVI FLOTTANT (15 déc. 2026) : visible où qu'on soit dans la page, y compris pendant
+//     que le téléphone récupère les fichiers (Drive) avant de les remettre à la page.
+const suivi = await page.evaluate(async () => {
+  const vu = () => { const e = document.getElementById('import-flottant'); if (!e) return null;
+    const b = e.getBoundingClientRect();
+    return { txt: e.querySelector('.if-txt').textContent, sub: e.querySelector('.if-sub').textContent,
+             dansEcran: b.top >= 0 && b.bottom <= innerHeight && b.height > 0 }; };
+  // 1. sélecteur refermé, fichiers pas encore arrivés
+  let capte = null;
+  const clickOrig = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () { if (this.type === 'file') capte = this; else clickOrig.call(this); };
+  document.querySelector('.rz-add-drive').click();
+  HTMLInputElement.prototype.click = clickOrig;
+  window.dispatchEvent(new Event('focus'));
+  await new Promise(x => setTimeout(x, 900));
+  const attente = vu();
+  const entreeGardee = !!capte.parentNode;
+  // 2. annulation réelle : le panneau s'en va
+  capte.dispatchEvent(new Event('cancel'));
+  await new Promise(x => setTimeout(x, 50));
+  const apresAnnul = vu();
+  // 3. import en cours, page défilée tout en bas puis tout en haut
+  _rzImport = { total: 80, done: 0, name: 'IMG_0001.jpg', etape: 'Préparation de l’import de 80 photos…' };
+  paintImportProgress();
+  const prep = vu();
+  _rzImport.etape = ''; _rzImport.debut = Date.now() - 20000; _rzImport.done = 10; _rzImport.name = 'IMG_0011.jpg';
+  window.scrollTo(0, document.body.scrollHeight); paintImportProgress();
+  const enBas = vu();
+  window.scrollTo(0, 0); await new Promise(x => setTimeout(x, 50));
+  const enHaut = vu();
+  _rzImport = null; importFlottant();
+  return { attente, entreeGardee, apresAnnul, prep, enBas, enHaut, fin: vu() };
+});
+check('Retour du sélecteur sans fichiers : « Récupération des fichiers… » s’affiche',
+  suivi.attente && /Récupération/.test(suivi.attente.txt) && suivi.attente.dansEcran, JSON.stringify(suivi.attente));
+check('L’entrée fichier est gardée pendant l’attente (un fichier de Drive arrive tard)', suivi.entreeGardee);
+check('Annulation du sélecteur : le panneau disparaît', suivi.apresAnnul === null);
+check('Préparation annoncée avant la première photo', suivi.prep && /Préparation/.test(suivi.prep.txt), JSON.stringify(suivi.prep));
+check('Pendant l’import : « Photo 11 sur 80 », temps restant, visible en bas de page',
+  suivi.enBas && /Photo 11 sur 80/.test(suivi.enBas.txt) && /encore environ/.test(suivi.enBas.sub) && suivi.enBas.dansEcran, JSON.stringify(suivi.enBas));
+check('… et toujours visible en haut de page', suivi.enHaut && suivi.enHaut.dansEcran);
+check('Fin de l’import : le panneau flottant s’en va', suivi.fin === null);
+
 check('Aucune erreur JavaScript', !errors.length, errors.join(' | '));
 
 await browser.close();

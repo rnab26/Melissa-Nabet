@@ -3708,7 +3708,16 @@ const picker = await page.evaluate(async () => {
   // le nettoyage se fait au retour du focus quand le sélecteur a été annulé
   window.dispatchEvent(new Event('focus'));
   await new Promise(r => setTimeout(r, 1600));
-  return { vus, restants, apresAnnulation: document.querySelectorAll('body > input[type=file]').length };
+  /* Un import de PHOTOS attend : au retour dans la page, le téléphone peut encore
+     télécharger les fichiers (Drive). Son entrée reste, avec « Récupération des fichiers… »,
+     jusqu'à l'événement `cancel` que le navigateur émet pour une vraie annulation. */
+  const photosEnAttente = [...document.querySelectorAll('body > input[type=file]')];
+  const recup = !!document.getElementById('import-flottant');
+  photosEnAttente.forEach(i => i.dispatchEvent(new Event('cancel')));
+  await new Promise(r => setTimeout(r, 50));
+  return { vus, restants, enAttente: photosEnAttente.length, recup,
+    recupApres: !!document.getElementById('import-flottant'),
+    apresAnnulation: document.querySelectorAll('body > input[type=file]').length };
 });
 check('Sélecteur de fichiers : l’entrée est DANS la page au moment du clic (sinon iOS n’ouvre rien)',
   picker.vus.length === 2 && picker.vus.every(v => v.dansLaPage), JSON.stringify(picker.vus));
@@ -3718,8 +3727,10 @@ check('Sélecteur de fichiers : elle n’est pas masquée d’une façon qu’iO
 check('Ajouter des photos : le sélecteur accepte plusieurs images',
   picker.vus.length === 2 && picker.vus[0].multiple === true && /image/.test(picker.vus[0].accept),
   JSON.stringify(picker.vus[0]));
+check('Sélecteur de fichiers : au retour, l’import de photos attend ses fichiers (et le dit)',
+  picker.enAttente === 1 && picker.recup, JSON.stringify(picker));
 check('Sélecteur de fichiers : rien ne reste dans la page après une annulation',
-  picker.apresAnnulation === 0, picker.restants + ' pendant, ' + picker.apresAnnulation + ' après');
+  picker.apresAnnulation === 0 && !picker.recupApres, picker.restants + ' pendant, ' + picker.apresAnnulation + ' après');
 
 const sitePanel = await page.evaluate(async () => {
   library.branding = Object.assign({}, library.branding, { email: 'contact@exemple.fr', phone: '052 111 22 33' });
