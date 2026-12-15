@@ -8,6 +8,9 @@ Trois suites :
   d'un coup, envoi bloqué qui ne fige plus le lot, enregistrement photo par photo, reprise sans
   doublon, écran gardé allumé, Boutique sur le même moteur). Port 8899 :
   `node tests/import-gros-lot.test.mjs`.
+- `tests/visionneuse.test.mjs` — la **visionneuse plein écran** de la galerie (balayer, double-toucher
+  pour zoomer, bandeau de vignettes, clavier, « Retoucher », retour sur la dernière photo vue) et
+  les **trois tailles de vignettes**. Port 8899 : `node tests/visionneuse.test.mjs`.
 - `tests/import-drive.test.mjs` — la tuile **« Depuis Drive ou Fichiers »** : le sélecteur
   demande aussi un type non-image (sinon Chrome Android ouvre la galerie, sans Drive), seules
   les images atteignent l'import, les autres fichiers sont annoncés. Port 8899 :

@@ -5725,7 +5725,8 @@ function renderRealisationDetail(host,r){
   if(trad)head.appendChild(trad);
   host.appendChild(head);
 
-  const grid=document.createElement('div');grid.className='rz-photos'+(_rzOrderMode?' rz-ordering':'');
+  if((r.photos||[]).length&&!_rzSelMode&&!_rzOrderMode)host.appendChild(buildTailleVignettes(r));
+  const grid=document.createElement('div');grid.className='rz-photos rz-taille-'+rzTailleVignettes()+(_rzOrderMode?' rz-ordering':'');
   (r.photos||[]).forEach((p,idx)=>{
     const tile=document.createElement('div');
     const picked=_rzSel.has(p.id);
@@ -5774,8 +5775,10 @@ function renderRealisationDetail(host,r){
     });
     tile.querySelector('.rz-ph-vue').addEventListener('click',()=>{
       if(_rzSelMode){rzToggleSel(p.id);return;}
-      if(_rzOrderMode)return;   /* on range : ouvrir l'éditeur ici serait un faux pas */
-      openPhotoEditor(r.id,p.id);
+      if(_rzOrderMode)return;   /* on range : ouvrir quoi que ce soit ici serait un faux pas */
+      /* Toucher une photo, c'est d'abord la REGARDER, en grand. L'éditeur reste à un geste
+         (bouton « ✎ Retoucher » de la visionneuse, ou menu ⋯). */
+      openVisionneuse(r.id,p.id);
     });
     if(_rzOrderMode)makeTileDraggable(r,tile,p.id);
     grid.appendChild(tile);
@@ -6110,6 +6113,278 @@ function showBlobIn(blob,im,ld){
   im.onload=()=>{URL.revokeObjectURL(u);im.style.display='block';if(ld)ld.remove();};
   im.onerror=()=>{URL.revokeObjectURL(u);if(ld)ld.textContent='illisible';};
   im.src=u;
+}
+/* ============ GALERIE : TAILLE DES VIGNETTES (15 déc. 2026) ============
+   Melissa : « améliore la navigation des photos dans la galerie du CRM ». Avec 80 photos,
+   deux vignettes par ligne sur téléphone, c'est un long défilement pour retrouver une
+   photo. Trois tailles : petites (survol rapide de tout le chantier), moyennes (celle
+   d'avant), grandes (une photo par ligne sur téléphone, pour juger). Le choix est gardé
+   sur l'appareil. */
+const RZ_TAILLES=[{k:'petites',t:'Petites'},{k:'moyennes',t:'Moyennes'},{k:'grandes',t:'Grandes'}];
+function rzTailleVignettes(){
+  let v='moyennes';
+  try{v=localStorage.getItem('rz-taille-vignettes')||'moyennes';}catch(e){}
+  return RZ_TAILLES.some(x=>x.k===v)?v:'moyennes';
+}
+function buildTailleVignettes(r){
+  const n=(r.photos||[]).length,cur=rzTailleVignettes();
+  const box=document.createElement('div');box.className='rz-taille';
+  box.innerHTML=`<span class="rz-taille-n">${n} photo${n>1?'s':''} · touchez une photo pour la voir en grand</span>
+    <div class="rz-taille-seg" role="group" aria-label="Taille des vignettes">
+      ${RZ_TAILLES.map(x=>`<button type="button" data-taille="${x.k}" class="${x.k===cur?'on':''}" aria-pressed="${x.k===cur}">${x.t}</button>`).join('')}
+    </div>`;
+  box.querySelectorAll('[data-taille]').forEach(b=>b.addEventListener('click',()=>{
+    try{localStorage.setItem('rz-taille-vignettes',b.dataset.taille);}catch(e){}
+    const g=document.querySelector('#rz-body .rz-photos');
+    if(g){RZ_TAILLES.forEach(x=>g.classList.remove('rz-taille-'+x.k));g.classList.add('rz-taille-'+b.dataset.taille);}
+    box.querySelectorAll('[data-taille]').forEach(o=>{o.classList.toggle('on',o===b);o.setAttribute('aria-pressed',o===b);});
+  }));
+  return box;
+}
+
+/* ============ VISIONNEUSE PLEIN ÉCRAN (15 déc. 2026) ============
+   Melissa : « le lecteur photo est trop petit, on ne voit pas assez les photos ». Toucher une
+   photo ouvrait directement l'éditeur, où la photo partage l'écran avec tous les réglages.
+   La visionneuse donne TOUT l'écran à la photo :
+   - la vignette s'affiche aussitôt, la pleine définition la remplace dès qu'elle arrive ;
+   - balayer à gauche / à droite, flèches, ou touches ← → pour passer d'une photo à l'autre ;
+     les voisines sont chargées d'avance ;
+   - double-toucher (ou double-clic) pour zoomer, pincer pour régler le zoom, glisser pour
+     se déplacer dans la photo zoomée ;
+   - un bandeau de vignettes en bas pour sauter n'importe où dans la série ;
+   - « ✎ Retoucher » ouvre l'éditeur sur la photo affichée ;
+   - en fermant, la galerie revient sur la dernière photo regardée.
+   L'image affichée est celle qui partirait sur le site : version active ET réglages. */
+let _visio=null;
+const _visioUrls=new Map();   /* clé de rendu → URL d'objet, gardée le temps de la visionneuse */
+function visioCle(p){return photoVersionKey(p,photoActiveId(p),false)+'|'+JSON.stringify(p.edit||blankEdit());}
+async function visioUrlPleine(p){
+  const cle=visioCle(p);
+  if(_visioUrls.has(cle))return _visioUrls.get(cle);
+  const prom=(async()=>{
+    const key=photoVersionKey(p,photoActiveId(p),false);
+    const blob=await photoStore.get(key);
+    if(!blob)return null;
+    const edit=p.edit||blankEdit();
+    if(JSON.stringify(edit)===JSON.stringify(blankEdit()))return URL.createObjectURL(blob);
+    const img=await blobToImage(blob);
+    const cote=Math.min(REAL_MAX,Math.round(Math.max(screen.width||1200,screen.height||800)*(window.devicePixelRatio||1)));
+    const cv=glRenderTo(img,edit,cote,'v_'+key);
+    if(!cv)return URL.createObjectURL(blob);
+    const b=await canvasToBlob(cv,0.9);
+    return b?URL.createObjectURL(b):URL.createObjectURL(blob);
+  })().catch(()=>null);
+  _visioUrls.set(cle,prom);
+  return prom;
+}
+async function visioUrlVignette(p){
+  try{
+    const blob=await photoStore.get(photoVersionKey(p,photoActiveId(p),true));
+    return blob?URL.createObjectURL(blob):null;
+  }catch(e){return null;}
+}
+function openVisionneuse(rid,pid){
+  const r=findRealisation(rid);if(!r)return;
+  const list=r.photos||[];
+  let i=list.findIndex(x=>x.id===pid);if(i<0)return;
+  closeVisionneuse(false);
+  const el=document.createElement('div');el.id='visio';el.className='visio';
+  el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Visionneuse photo');
+  el.innerHTML=`<div class="visio-haut">
+      <button type="button" class="visio-btn" data-fermer aria-label="Fermer">✕</button>
+      <span class="visio-pos" aria-live="polite"></span>
+      <button type="button" class="visio-btn visio-retouche" data-retoucher>✎ Retoucher</button>
+    </div>
+    <div class="visio-scene">
+      <img class="visio-img" alt="" draggable="false">
+      <div class="visio-charge" hidden>Chargement…</div>
+      <button type="button" class="visio-nav prev" data-prev aria-label="Photo précédente">‹</button>
+      <button type="button" class="visio-nav next" data-next aria-label="Photo suivante">›</button>
+    </div>
+    <div class="visio-bas">
+      <div class="visio-legende"></div>
+      <div class="visio-bande" role="listbox" aria-label="Toutes les photos"></div>
+    </div>`;
+  document.body.appendChild(el);
+  document.body.classList.add('visio-ouverte');
+  const img=el.querySelector('.visio-img'),scene=el.querySelector('.visio-scene'),bande=el.querySelector('.visio-bande');
+  _visio={r,i,el,img,zoom:1,tx:0,ty:0,jeton:0,obs:null};
+
+  /* Bandeau de vignettes, chargées seulement quand elles deviennent visibles. */
+  const obs=('IntersectionObserver' in window)?new IntersectionObserver(ents=>ents.forEach(en=>{
+    if(!en.isIntersecting)return;
+    const b=en.target;obs.unobserve(b);
+    const ph=list.find(x=>x.id===b.dataset.pid);if(!ph)return;
+    visioUrlVignette(ph).then(u=>{if(u){const im=b.querySelector('img');im.onload=()=>URL.revokeObjectURL(u);im.src=u;}});
+  }),{root:bande,rootMargin:'0px 300px'}):null;
+  _visio.obs=obs;
+  list.forEach((ph,k)=>{
+    const b=document.createElement('button');b.type='button';b.className='visio-mini';b.dataset.pid=ph.id;
+    b.setAttribute('role','option');b.setAttribute('aria-label','Photo '+(k+1));
+    b.innerHTML='<img alt="">';
+    b.addEventListener('click',()=>visioAller(k));
+    bande.appendChild(b);
+    if(obs)obs.observe(b);else visioUrlVignette(ph).then(u=>{if(u)b.querySelector('img').src=u;});
+  });
+
+  el.querySelector('[data-fermer]').addEventListener('click',()=>closeVisionneuse(true));
+  el.querySelector('[data-prev]').addEventListener('click',e=>{e.stopPropagation();visioAller(_visio.i-1);});
+  el.querySelector('[data-next]').addEventListener('click',e=>{e.stopPropagation();visioAller(_visio.i+1);});
+  el.querySelector('[data-retoucher]').addEventListener('click',()=>{
+    const ph=list[_visio.i];closeVisionneuse(false);openPhotoEditor(r.id,ph.id);
+  });
+  _visio.clavier=e=>{
+    if(!_visio)return;
+    if(e.key==='Escape'){e.preventDefault();closeVisionneuse(true);}
+    else if(e.key==='ArrowLeft'){e.preventDefault();visioAller(_visio.i-1);}
+    else if(e.key==='ArrowRight'){e.preventDefault();visioAller(_visio.i+1);}
+  };
+  document.addEventListener('keydown',_visio.clavier);
+
+  /* ---- Gestes : balayer, pincer, double-toucher, glisser une photo zoomée ---- */
+  let depart=null,pince=null,dernierTap=0,deplace=false;
+  const appliquer=(anime)=>{
+    const V=_visio;if(!V)return;
+    img.style.transition=anime?'transform .22s ease':'none';
+    img.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.zoom})`;
+  };
+  const borner=()=>{
+    const V=_visio;if(!V)return;
+    if(V.zoom<=1){V.zoom=1;V.tx=0;V.ty=0;return;}
+    const R=scene.getBoundingClientRect();
+    const mx=R.width*(V.zoom-1)/2,my=R.height*(V.zoom-1)/2;
+    V.tx=Math.max(-mx,Math.min(mx,V.tx));V.ty=Math.max(-my,Math.min(my,V.ty));
+  };
+  const zoomer=(z,cx,cy)=>{
+    const V=_visio;if(!V)return;
+    const R=scene.getBoundingClientRect();
+    const ox=cx-R.left-R.width/2,oy=cy-R.top-R.height/2;
+    const nz=Math.max(1,Math.min(5,z));
+    V.tx=ox-(ox-V.tx)*nz/V.zoom;V.ty=oy-(oy-V.ty)*nz/V.zoom;V.zoom=nz;
+    borner();
+  };
+  _visio.appliquer=appliquer;
+  const pt=e=>e.touches?{x:e.touches[0].clientX,y:e.touches[0].clientY}:{x:e.clientX,y:e.clientY};
+  const dist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  scene.addEventListener('touchstart',e=>{
+    if(e.target.closest('.visio-nav'))return;
+    if(e.touches.length===2){pince={d:dist(e),z:_visio.zoom,
+      cx:(e.touches[0].clientX+e.touches[1].clientX)/2,cy:(e.touches[0].clientY+e.touches[1].clientY)/2};depart=null;return;}
+    const p=pt(e);depart={x:p.x,y:p.y,tx:_visio.tx,ty:_visio.ty,t:Date.now()};deplace=false;
+  },{passive:true});
+  scene.addEventListener('touchmove',e=>{
+    if(!_visio)return;
+    if(pince&&e.touches.length===2){
+      if(e.cancelable)e.preventDefault();
+      zoomer(pince.z*dist(e)/pince.d,pince.cx,pince.cy);appliquer(false);return;
+    }
+    if(!depart)return;
+    const p=pt(e),dx=p.x-depart.x,dy=p.y-depart.y;
+    if(Math.abs(dx)>6||Math.abs(dy)>6)deplace=true;
+    if(e.cancelable)e.preventDefault();
+    if(_visio.zoom>1){_visio.tx=depart.tx+dx;_visio.ty=depart.ty+dy;borner();appliquer(false);}
+    else{_visio.tx=dx;appliquer(false);}
+  },{passive:false});
+  scene.addEventListener('touchend',e=>{
+    if(!_visio)return;
+    if(pince){if(e.touches.length<2){pince=null;borner();appliquer(true);}return;}
+    if(!depart)return;
+    const fin=e.changedTouches&&e.changedTouches[0];
+    const dx=fin?fin.clientX-depart.x:0;
+    const rapide=Date.now()-depart.t<300;
+    if(_visio.zoom<=1&&deplace){
+      const seuil=Math.min(90,scene.clientWidth*0.18);
+      if(dx<=-seuil||(rapide&&dx<-35))visioAller(_visio.i+1,'g');
+      else if(dx>=seuil||(rapide&&dx>35))visioAller(_visio.i-1,'d');
+      else{_visio.tx=0;appliquer(true);}
+    }else if(!deplace&&fin){
+      const now=Date.now();
+      if(now-dernierTap<300){
+        if(_visio.zoom>1){_visio.zoom=1;_visio.tx=0;_visio.ty=0;}else zoomer(2.5,fin.clientX,fin.clientY);
+        appliquer(true);dernierTap=0;
+      }else dernierTap=now;
+    }
+    depart=null;
+  });
+  /* Souris : double-clic pour zoomer, molette pour régler, glisser pour se déplacer. */
+  scene.addEventListener('dblclick',e=>{
+    if(e.target.closest('.visio-nav'))return;
+    if(_visio.zoom>1){_visio.zoom=1;_visio.tx=0;_visio.ty=0;}else zoomer(2.5,e.clientX,e.clientY);
+    appliquer(true);
+  });
+  scene.addEventListener('wheel',e=>{
+    if(!_visio)return;e.preventDefault();
+    zoomer(_visio.zoom*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY);appliquer(false);
+  },{passive:false});
+  let glisseSouris=null;
+  scene.addEventListener('mousedown',e=>{
+    if(e.button!==0||_visio.zoom<=1||e.target.closest('.visio-nav'))return;
+    glisseSouris={x:e.clientX,y:e.clientY,tx:_visio.tx,ty:_visio.ty};e.preventDefault();
+  });
+  window.addEventListener('mousemove',_visio.souris=e=>{
+    if(!glisseSouris||!_visio)return;
+    _visio.tx=glisseSouris.tx+e.clientX-glisseSouris.x;_visio.ty=glisseSouris.ty+e.clientY-glisseSouris.y;
+    borner();appliquer(false);
+  });
+  window.addEventListener('mouseup',_visio.sourisFin=()=>{glisseSouris=null;});
+
+  visioAfficher();
+}
+function visioAller(j,sens){
+  const V=_visio;if(!V)return;
+  const list=V.r.photos||[];
+  if(j<0||j>=list.length){V.tx=0;if(V.appliquer)V.appliquer(true);return;}
+  V.i=j;V.zoom=1;V.ty=0;
+  /* La photo suivante arrive du côté où l'on a balayé. */
+  V.tx=sens==='g'?60:sens==='d'?-60:0;
+  if(V.appliquer)V.appliquer(false);
+  visioAfficher();
+  requestAnimationFrame(()=>{if(!_visio)return;_visio.tx=0;if(_visio.appliquer)_visio.appliquer(true);});
+}
+async function visioAfficher(){
+  const V=_visio;if(!V)return;
+  const list=V.r.photos||[],p=list[V.i];if(!p)return;
+  const jeton=++V.jeton;
+  const el=V.el;
+  el.querySelector('.visio-pos').textContent=(V.i+1)+' / '+list.length;
+  el.querySelector('[data-prev]').disabled=V.i<=0;
+  el.querySelector('[data-next]').disabled=V.i>=list.length-1;
+  const leg=el.querySelector('.visio-legende');
+  leg.textContent=(p.caption||'').trim()||p.name||'';
+  leg.classList.toggle('nom',!(p.caption||'').trim());
+  el.querySelectorAll('.visio-mini').forEach(b=>{
+    const on=b.dataset.pid===p.id;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);
+    if(on)b.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+  });
+  const charge=el.querySelector('.visio-charge');
+  /* Vignette d'abord (immédiate), pleine définition ensuite. */
+  const vign=await visioUrlVignette(p);
+  if(jeton!==V.jeton||!_visio)return;
+  if(vign){V.img.onload=()=>URL.revokeObjectURL(vign);V.img.src=vign;V.img.classList.add('flou');}
+  charge.hidden=false;
+  const pleine=await visioUrlPleine(p);
+  if(jeton!==V.jeton||!_visio)return;
+  charge.hidden=true;
+  if(pleine){V.img.onload=null;V.img.src=pleine;V.img.classList.remove('flou');}
+  else if(!vign){charge.hidden=false;charge.textContent='Photo indisponible';}
+  /* Les voisines, d'avance : le balayage suivant est instantané. */
+  [V.i+1,V.i-1,V.i+2].forEach(k=>{if(list[k])visioUrlPleine(list[k]);});
+}
+function closeVisionneuse(revenir){
+  const V=_visio;if(!V)return;
+  const pid=(V.r.photos||[])[V.i]&&V.r.photos[V.i].id;
+  document.removeEventListener('keydown',V.clavier);
+  if(V.souris)window.removeEventListener('mousemove',V.souris);
+  if(V.sourisFin)window.removeEventListener('mouseup',V.sourisFin);
+  if(V.obs)V.obs.disconnect();
+  V.el.remove();_visio=null;
+  document.body.classList.remove('visio-ouverte');
+  _visioUrls.forEach(pr=>Promise.resolve(pr).then(u=>{if(u)URL.revokeObjectURL(u);}));
+  _visioUrls.clear();_glTexKey='';
+  if(revenir&&pid){
+    const t=document.querySelector('#rz-body .rz-ph[data-pid="'+pid+'"]');
+    if(t){t.scrollIntoView({block:'center'});t.classList.add('rz-vu');setTimeout(()=>t.classList.remove('rz-vu'),1400);}
+  }
 }
 async function renderThumbInto(p,im,ld){
   try{
