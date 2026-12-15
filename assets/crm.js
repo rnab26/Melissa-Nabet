@@ -4723,6 +4723,10 @@ function canvasToBlob(cv,q){
    croit que rien ne se passe. Et un fichier refusé doit dire LEQUEL et POURQUOI — un
    `toast` de trois secondes se rate, surtout quand plusieurs fichiers échouent d'affilée. */
 let _rzImport=null;        /* import en cours : {total,done,name} */
+/* Photos préparées en même temps pendant un import (décodage + envoi). 3 : nettement plus
+   rapide qu'une à une, sans charger la mémoire d'un téléphone (chaque photo décodée pèse
+   plusieurs dizaines de Mo le temps de son traitement). Réglable par les tests. */
+let IMPORT_PARALLELE=3;
 let _rzImportReport=null;  /* bilan du dernier import : {n,refus:[{name,why}]} */
 function moTxt(o){return (o/1048576).toFixed(o<10485760?1:0)+' Mo';}
 /* Refus décidable AVANT décodage : ce n'est pas une image, ou c'est trop lourd. */
@@ -4854,13 +4858,24 @@ async function decodePhotoFile(file){
 }
 /* Renvoie '' si la photo est entrée, {doublon: photo} si c'est une copie exacte d'un
    fichier déjà là (rien n'est envoyé), sinon la raison du refus, en français. */
-async function importOnePhoto(r,file){
+/* ---- UNE PHOTO, EN DEUX TEMPS (15 déc. 2026) ----
+   `preparerPhoto` fait le travail lourd — empreinte, décodage, envoi des deux fichiers —
+   SANS toucher à la réalisation ; `importOnePhoto` l'enchaîne puis l'inscrit. Les séparer
+   permet à l'import d'un lot de préparer plusieurs photos EN MÊME TEMPS (voir
+   IMPORT_PARALLELE) tout en les inscrivant dans l'ordre choisi.
+   `enCours` : empreintes des photos du même lot déjà en préparation — deux copies du même
+   fichier dans un lot ne doivent pas entrer toutes les deux. */
+async function preparerPhoto(r,file,enCours){
   const refus=photoFileRefus(file);
-  if(refus)return refus;
+  if(refus)return {why:refus};
   try{
     const hash=await hashFichier(file);
     const copie=hash&&(r.photos||[]).find(p=>p.hashFichier===hash);
-    if(copie)return {doublon:copie};
+    if(copie)return {why:{doublon:copie}};
+    if(hash&&enCours){
+      if(enCours.has(hash))return {why:{doublon:{name:enCours.get(hash)}}};
+      enCours.set(hash,file.name||'photo');
+    }
     const d=await decodePhotoFile(file);
     const pid=uid();
     try{
@@ -4872,14 +4887,23 @@ async function importOnePhoto(r,file){
          supprimer. On nettoie derrière nous — le stockage est plafonné. */
       try{await photoStore.del(fullKey(pid));}catch(err){}
       try{await photoStore.del(thumbKey(pid));}catch(err){}
+      if(hash&&enCours)enCours.delete(hash);
       throw e;
     }
     const nouvelle={id:pid,name:file.name||'photo',size:file.size,hashFichier:hash||undefined,empreinte:d.empreinte,caption:'',w:d.w,h:d.h,edit:blankEdit(),createdAt:Date.now()};
     photoLog(nouvelle,'import',file.name||'');
-    r.photos.push(nouvelle);
-    if(!r.cover)r.cover=pid;
-    return '';
-  }catch(e){console.error('import photo',e);return photoFileRaison(file,e);}
+    return {nouvelle};
+  }catch(e){console.error('import photo',e);return {why:photoFileRaison(file,e)};}
+}
+function inscrirePhoto(r,nouvelle){
+  r.photos.push(nouvelle);
+  if(!r.cover)r.cover=nouvelle.id;
+}
+async function importOnePhoto(r,file){
+  const res=await preparerPhoto(r,file,null);
+  if(res.why)return res.why;
+  inscrirePhoto(r,res.nouvelle);
+  return '';
 }
 /* Déjà dans cet objet ? Même nom ET même poids (le poids n'est connu que depuis le
    25 nov. 2026 : avant, le nom seul). Sert à REPRENDRE un import interrompu : on
@@ -4923,25 +4947,45 @@ async function importerLotPhotos(obj,files,rendre,sauver,voirDoublons){
        depuis septembre ne serait pas reconnue. */
     if(await completerEmpreintes(obj))sauver();
     _rzImport.etape='';_rzImport.debut=Date.now();paintImportProgress();
-    for(const file of list){
-      _rzImport.name=file.name||'photo';paintImportProgress();
-      const meme=photoDejaImportee(obj,file);
-      if(meme)doublons.push({name:file.name||'photo',comme:meme.name||'photo'});
-      else{
-        const why=await importOnePhoto(obj,file);
-        if(why&&why.doublon)doublons.push({name:file.name||'photo',comme:why.doublon.name||'photo'});
-        else if(why)refus.push({name:file.name||'photo',why});
+    /* PLUSIEURS PHOTOS À LA FOIS (15 déc. 2026). Mesuré sur l'import de Melissa : 5 s par
+       photo, une à une — 6 minutes pour 72 photos, une fois les fichiers sur le téléphone.
+       Chaque photo passe le plus clair de ce temps à ATTENDRE le réseau (deux envois) : en
+       préparer IMPORT_PARALLELE en même temps occupe ces attentes. L'inscription, elle,
+       reste dans l'ordre choisi : une photo prête attend que celles d'avant soient
+       inscrites, pour que la galerie garde l'ordre de la sélection. */
+    const resultats=new Array(list.length);
+    const enCours=new Map();
+    let prochaine=0,inscrites=0;
+    const inscrireDansLOrdre=()=>{
+      while(inscrites<list.length&&resultats[inscrites]){
+        const file=list[inscrites],res=resultats[inscrites];
+        if(res.meme)doublons.push({name:file.name||'photo',comme:res.meme.name||'photo'});
+        else if(res.why&&res.why.doublon)doublons.push({name:file.name||'photo',comme:res.why.doublon.name||'photo'});
+        else if(res.why)refus.push({name:file.name||'photo',why:res.why});
         else{
+          inscrirePhoto(obj,res.nouvelle);
           n++;obj.updatedAt=Date.now();sauver();
           /* Entrée, mais elle RESSEMBLE à une photo déjà là : on ne décide pas à sa place,
              on la signale (bouton « Voir les doublons » dans le bilan). */
-          const nouvelle=obj.photos[obj.photos.length-1];
-          const pareille=nouvelle&&photoPareille(obj,nouvelle.empreinte,nouvelle);
+          const pareille=photoPareille(obj,res.nouvelle.empreinte,res.nouvelle);
           if(pareille)ressemblantes.push({name:file.name||'photo',comme:pareille.name||'photo'});
         }
+        resultats[inscrites]=null;inscrites++;
       }
-      _rzImport.done++;paintImportProgress();
-    }
+    };
+    const ouvrier=async()=>{
+      while(prochaine<list.length){
+        const i=prochaine++,file=list[i];
+        _rzImport.name=file.name||'photo';paintImportProgress();
+        const meme=photoDejaImportee(obj,file);
+        resultats[i]=meme?{meme}:await preparerPhoto(obj,file,enCours);
+        _rzImport.done++;
+        inscrireDansLOrdre();
+        paintImportProgress();
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(IMPORT_PARALLELE,list.length)},ouvrier));
+    inscrireDansLOrdre();
   }finally{
     if(ecran)try{await ecran.release();}catch(e){}
   }

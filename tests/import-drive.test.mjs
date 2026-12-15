@@ -111,6 +111,38 @@ check('Pendant l’import : « Photo 11 sur 80 », temps restant, visible en bas
 check('… et toujours visible en haut de page', suivi.enHaut && suivi.enHaut.dansEcran);
 check('Fin de l’import : le panneau flottant s’en va', suivi.fin === null);
 
+// --- IMPORT EN PARALLÈLE (15 déc. 2026) : 3 photos préparées à la fois, inscrites dans
+//     l'ordre de la sélection, plus vite qu'une à une quand le réseau est lent.
+const para = await page.evaluate(async () => {
+  const jpeg = async (i) => { const c = document.createElement('canvas'); c.width = 64 + i; c.height = 48;
+    const g = c.getContext('2d'); g.fillStyle = `hsl(${i * 47},70%,50%)`; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#000'; g.fillRect(i * 3, 5, 10, 10 + i);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); return new File([b], `photo-${i}.jpg`, { type: 'image/jpeg' }); };
+  const files = []; for (let i = 0; i < 9; i++) files.push(await jpeg(i));
+  files.push(new File([await files[4].arrayBuffer()], 'copie-de-4.jpg', { type: 'image/jpeg' }));
+  let enVol = 0, maxVol = 0;
+  window.sb = sb = { storage: { from: () => ({
+    upload: async () => { enVol++; maxVol = Math.max(maxVol, enVol); await new Promise(r => setTimeout(r, 150)); enVol--; return { error: null }; },
+    remove: async () => ({ error: null }), download: async () => ({ data: null, error: 'x' }) }) } };
+  sbUser = { id: 'u' }; ownerId = 'u';
+  window.assurerSession = assurerSession = async () => {};
+  const mesure = async (parallele) => {
+    IMPORT_PARALLELE = parallele;
+    const r = normalizeRealisation({ title: 'Parallèle ' + parallele }); realisations.push(r);
+    const t0 = Date.now(); await importerLotPhotos(r, files, () => {}, () => {}); const ms = Date.now() - t0;
+    return { ms, noms: r.photos.map(p => p.name), rapport: _rzImportReport };
+  };
+  const seul = await mesure(1); maxVol = 0;
+  const trois = await mesure(3);
+  return { seul: seul.ms, trois: trois.ms, maxVol, noms: trois.noms, doublons: (trois.rapport && trois.rapport.doublons || []).map(d => d.name) };
+});
+check('Parallèle : jusqu’à 3 envois en même temps', para.maxVol >= 2 && para.maxVol <= 6, 'max simultanés : ' + para.maxVol);
+check('Parallèle : nettement plus rapide qu’une à une', para.trois < para.seul * 0.6, para.seul + ' ms → ' + para.trois + ' ms');
+check('Parallèle : la galerie garde l’ordre de la sélection',
+  JSON.stringify(para.noms) === JSON.stringify([0,1,2,3,4,5,6,7,8].map(i => `photo-${i}.jpg`)), JSON.stringify(para.noms));
+check('Parallèle : une copie du même fichier dans le lot n’entre pas deux fois',
+  para.doublons.includes('copie-de-4.jpg'), JSON.stringify(para.doublons));
+
 check('Aucune erreur JavaScript', !errors.length, errors.join(' | '));
 
 await browser.close();

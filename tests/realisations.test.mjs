@@ -2323,7 +2323,7 @@ const pubLeg = await page.evaluate(async () => {
 });
 check('Publication : la légende de la photo part dans le manifeste',
   pubLeg.legendes[1] === 'Plan de travail en chêne massif.', pubLeg.legendes.join(' | '));
-check('Publication : une photo sans légende n’en invente pas', pubLeg.legendes[0] === '' && pubLeg.legendes[2] === '');
+check('Publication : une photo sans légende n’en invente pas', pubLeg.legendes[0] === '' && pubLeg.legendes[2] === '', JSON.stringify(pubLeg.legendes));
 check('Publication : le titre interne (nom de fichier) ne part PAS sur le site',
   !pubLeg.json.includes('IMG_4821'), pubLeg.json.slice(0, 120));
 check('Publication : l’ordre et la couverture du CRM sont ceux du manifeste', pubLeg.ordreOk && pubLeg.couv);
