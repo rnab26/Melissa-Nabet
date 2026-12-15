@@ -5066,6 +5066,39 @@ function buildImportPanel(){
 function rzPickPhotos(r){
   choisirFichiers({multiple:true,accept:'image/*'},files=>addPhotosToRealisation(r,files));
 }
+/* ---- IMPORTER DEPUIS GOOGLE DRIVE (ou Fichiers) ----
+   Melissa, 15 déc. 2026 : « quand je clique sur importer des photos, je n'ai pas l'option
+   pour importer depuis un album de mon Drive ». Cause : sur Android, Chrome ouvre le
+   sélecteur de PHOTOS du système dès que TOUS les types acceptés sont des images
+   (`image/*`). Ce sélecteur ne montre que la galerie : ni Drive, ni Fichiers. Ajouter un
+   seul type qui n'est pas une image (ici le PDF) fait ouvrir le sélecteur de FICHIERS,
+   qui propose Google Drive dans son menu ; dans un dossier, « Tout sélectionner » prend
+   tout l'album d'un coup. Sur iPhone, le menu propose déjà « Choisir des fichiers » →
+   Drive : ce bouton y fait la même chose que l'autre.
+   Le PDF n'est là que pour changer de sélecteur : ce qui n'est pas une image est écarté
+   ici, avec un message, avant d'atteindre l'import. On garde aussi un fichier sans type
+   dont le nom finit comme une image : Drive en livre parfois ainsi. */
+const EXT_IMAGE=/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i;
+function estFichierImage(f){
+  const t=(f.type||'').toLowerCase();
+  return t?/^image\//.test(t):EXT_IMAGE.test(f.name||'');
+}
+function choisirImagesDepuisDrive(onImages){
+  choisirFichiers({multiple:true,accept:'image/*,application/pdf'},files=>{
+    const tous=Array.from(files||[]);
+    const images=tous.filter(estFichierImage);
+    const ecartes=tous.length-images.length;
+    if(ecartes)toast(ecartes+' fichier'+(ecartes>1?'s':'')+' ignoré'+(ecartes>1?'s':'')+' : ce n’est pas une image');
+    if(images.length)onImages(images);
+  });
+}
+function tuileImportDrive(onClick){
+  const b=document.createElement('button');b.className='rz-add rz-add-drive';b.type='button';
+  b.innerHTML='📁<br>Depuis Drive ou Fichiers';
+  b.title='Ouvre l’explorateur de fichiers : Google Drive, Fichiers, Téléchargements… Dans un dossier, « Tout sélectionner » importe l’album entier.';
+  b.addEventListener('click',onClick);
+  return b;
+}
 /* ---- Remplacer une photo sans perdre sa place ----
    Une photo refaite (mieux cadrée, mieux éclairée) doit garder son rang, son titre et sa
    légende : la remplacer en supprimant puis réimportant les perdrait toutes les trois, et
@@ -5649,6 +5682,7 @@ function renderRealisationDetail(host,r){
     add.innerHTML='＋<br>Ajouter des photos';
     add.addEventListener('click',()=>rzPickPhotos(r));
     grid.appendChild(add);
+    grid.appendChild(tuileImportDrive(()=>choisirImagesDepuisDrive(files=>addPhotosToRealisation(r,files))));
   }
   host.appendChild(grid);
   if(_rzSelMode)host.appendChild(buildSelectionBar(r));
@@ -6330,6 +6364,7 @@ function buildProduitPhotos(p){
   add.innerHTML='＋<br>Ajouter des photos';
   add.addEventListener('click',()=>btPickPhotos(p));
   grid.appendChild(add);
+  grid.appendChild(tuileImportDrive(()=>choisirImagesDepuisDrive(files=>addPhotosToProduit(p,files))));
   wrap.appendChild(grid);
   return wrap;
 }
