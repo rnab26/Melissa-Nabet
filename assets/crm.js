@@ -4162,7 +4162,7 @@ function photoPubState(r,p){
   if(quoi==='nouvelle')return 'absente';
   return quoi?'modifiee':'enligne';
 }
-const PHOTO_PUB_LABEL={enligne:'en ligne',modifiee:'modifiée · à republier',absente:'pas encore en ligne',hors:'',ecartee:'écartée du site'};
+const PHOTO_PUB_LABEL={enligne:'en ligne',modifiee:'modifiée · à republier',absente:'pas encore en ligne',hors:'',ecartee:'de côté · non publiée'};
 /* Une réalisation en ligne dont une photo a bougé depuis. C'est LA chose qu'on oublie :
    on retouche, on ajoute une photo, et le site garde l'ancienne version sans rien dire. */
 function realisationARepublier(r){
@@ -6032,7 +6032,7 @@ function openPhotoMenu(r,p){
       <button class="mini" data-edit>🖼 Ouvrir l’éditeur</button>
       <button class="mini" data-text>✎ Titre et légende</button>
       ${photoVersions(p).length?`<button class="mini" data-ver>🖼 Version publiée : ${esc(photoVersionLabel(p,photoActiveId(p)))}</button>`:''}
-      <button class="mini" data-site>${p.horsSite?'🌐 Remettre sur le site':'🚫 Ne pas publier cette photo'}</button>
+      <button class="mini" data-site>${p.horsSite?'↩ Reprendre dans la sélection (remettre sur le site)':'🗂 Mettre de côté (ne pas publier)'}</button>
       <button class="mini" data-cover ${estCouv?'disabled':''}>★ ${estCouv?'Déjà en couverture':'Mettre en couverture'}</button>
       <button class="mini" data-repl>⇄ Remplacer la photo</button>
       <button class="mini" data-dl>⬇ Télécharger</button>
@@ -6094,9 +6094,12 @@ function photoToggleSite(r,p){
     p.horsSite=!p.horsSite;
     photoTouch(p,p.horsSite?'horssite':'sursite','');
     r.updatedAt=Date.now();saveRealisations();renderRealisations();
-    toast(p.horsSite?'Photo écartée du site':'Photo remise sur le site');
+    toast(p.horsSite?'Photo mise de côté : elle reste ici, grisée, et ne part pas sur le site':'Photo reprise dans la sélection');
   };
-  if(p.horsSite)return acte();
+  /* 16 déc. 2026 — Raphaël trie des lots de photos qui se ressemblent : « mettre de côté »
+     d'un geste, sans question à chaque photo. On ne demande confirmation que si la photo est
+     déjà EN LIGNE (elle sera retirée du site à la prochaine publication). */
+  if(p.horsSite||!enLigne)return acte();
   askConfirm('Ne plus publier cette photo ? Elle reste dans le CRM et dans vos sauvegardes'
     +(enLigne?', mais elle sera retirée du site à la prochaine publication.':', elle ne partira simplement pas sur le site.'),acte);
 }
