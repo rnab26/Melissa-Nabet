@@ -5562,6 +5562,18 @@ function renderRealisationList(host){
     host.appendChild(e);
   }
 }
+/* La barre d'actions se colle juste sous la barre du CRM, là où elle EST (celle-ci peut
+   se replier pendant le défilement) : on relit sa position à chaque défilement. */
+function rzAjusterBarreCollee(bar){
+  const maj=()=>{
+    const b=document.querySelector('.rz-actions');if(!b)return;
+    const tb=document.querySelector('.toolbar');
+    const bas=(tb&&getComputedStyle(tb).position==='sticky')?Math.max(0,Math.round(tb.getBoundingClientRect().bottom)):0;
+    b.style.setProperty('--rz-sticky-top',bas+'px');
+  };
+  maj();
+  if(!window._rzBarreEcoute){window._rzBarreEcoute=true;window.addEventListener('scroll',maj,{passive:true});window.addEventListener('resize',maj);}
+}
 function renderRealisationDetail(host,r){
   if(!r)return;
   /* Le plan est calculé UNE fois, avant de dessiner : la barre (le compte sur le bouton) et
@@ -5583,19 +5595,18 @@ function renderRealisationDetail(host,r){
   const back=document.createElement('button');back.className='rz-back';back.textContent='← Toutes les réalisations';
   back.addEventListener('click',()=>{_rzOpenId=null;renderRealisations();});
   head.appendChild(back);
-  const bar=document.createElement('div');bar.className='rz-detail-head';
-  bar.innerHTML=`<h2 style="font-family:'Cormorant Garamond',serif;font-size:23px;font-weight:600;">${esc(r.title||'Réalisation sans titre')}</h2>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn ${enCours?'btn-onlight':(r.published?(_pubBesoin?'btn-primary':'btn-onlight'):'btn-primary')}" data-publish${enCours?' disabled':''}>${enCours?'Publication…':(r.published?(_pubEnAttente>0?('⬆ Republier ('+_pubEnAttente+')'):(_pubBesoin?'⬆ Mettre le site à jour':'✓ En ligne — republier')):'🌐 Publier sur le site')}</button>
-      ${r.published?'<button class="btn btn-onlight" data-unpublish>Retirer du site</button>':''}
-      <button class="btn btn-onlight" data-serie>✨ Retoucher plusieurs photos</button>
-      <button class="btn btn-onlight" data-order>⇅ Réordonner</button>
-      <button class="btn btn-onlight" data-select>☑ Sélectionner</button>
-      <button class="btn btn-onlight" data-doublons>⧉ Doublons</button>
-      <button class="btn btn-onlight" data-export>⬇ Tout télécharger</button>
-      <button class="btn btn-onlight" data-del>🗑 Supprimer</button>
-    </div>
-    ${enCours?'<p class="pub-note">Publication en cours — vous pouvez changer d’onglet ou fermer cet écran, elle continue toute seule.</p>':''}`;
+  /* La barre d'actions (Publier, Retoucher…) est construite plus bas et posée juste
+     au-dessus des photos : c'est là qu'on en a besoin (16 déc. 2026). */
+  const bar=document.createElement('div');bar.className='rz-actions';
+  bar.innerHTML=`<button class="btn ${enCours?'btn-onlight':(r.published?(_pubBesoin?'btn-primary':'btn-onlight'):'btn-primary')} rz-act-main" data-publish${enCours?' disabled':''}>${enCours?'Publication…':(r.published?(_pubEnAttente>0?('⬆ Republier ('+_pubEnAttente+')'):(_pubBesoin?'⬆ Mettre le site à jour':'✓ En ligne — republier')):'🌐 Publier sur le site')}</button>
+    ${r.published?'<button class="btn btn-onlight" data-unpublish>Retirer du site</button>':''}
+    <button class="btn btn-onlight" data-serie title="Retoucher plusieurs photos"><span class="i">✨</span><span class="t">Retoucher</span><span class="tc">Retoucher</span></button>
+    <button class="btn btn-onlight" data-order><span class="i">⇅</span><span class="t">Réordonner</span><span class="tc">Ordre</span></button>
+    <button class="btn btn-onlight" data-select><span class="i">☑</span><span class="t">Sélectionner</span><span class="tc">Choisir</span></button>
+    <button class="btn btn-onlight" data-doublons><span class="i">⧉</span><span class="t">Doublons</span><span class="tc">Doublons</span></button>
+    <button class="btn btn-onlight" data-export title="Tout télécharger"><span class="i">⬇</span><span class="t">Télécharger</span><span class="tc">Export</span></button>
+    <button class="btn btn-onlight" data-del><span class="i">🗑</span><span class="t">Supprimer</span><span class="tc">Supprimer</span></button>
+    ${enCours?'<p class="pub-note">Publication en cours : elle continue toute seule si vous quittez cet écran.</p>':''}`;
   if(!enCours)bar.querySelector('[data-publish]').addEventListener('click',()=>askPublishRealisation(r));
   const unpub=bar.querySelector('[data-unpublish]');
   if(unpub)unpub.addEventListener('click',()=>unpublishRealisation(r));
@@ -5605,7 +5616,6 @@ function renderRealisationDetail(host,r){
   bar.querySelector('[data-doublons]').addEventListener('click',()=>rzChercherDoublons(r));
   bar.querySelector('[data-export]').addEventListener('click',()=>rzAskDownload(r,r.photos||[]));
   bar.querySelector('[data-del]').addEventListener('click',()=>delRealisation(r.id));
-  head.appendChild(bar);
   const site=document.createElement('p');
   site.className='rz-site';
   /* Compté photo par photo, et par comparaison de ce qui EST en ligne avec ce qui partirait —
@@ -5620,8 +5630,8 @@ function renderRealisationDetail(host,r){
   site.innerHTML=r.published
     ? 'Visible sur le site : <a href="'+SITE_URL+'" target="_blank" rel="noopener">'+esc(SITE_URL)+'</a>.'
       +' <b>'+plan.inchangees+'</b> photo(s) en ligne à jour'
-      +(enAttente.length?', <b class="rz-warn">en attente : '+esc(enAttente.join(', '))+'</b> — « Republier » montre le détail avant d’envoyer quoi que ce soit.':'.')
-    : 'Pas encore sur le site. Rien ne part en ligne tant que vous ne cliquez pas sur « Publier ».';
+      +(enAttente.length?', <b class="rz-warn">en attente : '+esc(enAttente.join(', '))+'</b>.':'.')
+    : 'Pas encore sur le site : rien ne part tant que vous ne cliquez pas sur « Publier ».';
   head.appendChild(site);
   /* Le retour en arrière appartient à l'état du site, pas à la barre d'actions : il est
      rare, il ne se comprend qu'à côté de « ce qui est en ligne », et la barre tenait déjà
@@ -5662,11 +5672,11 @@ function renderRealisationDetail(host,r){
     <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Type de mission</span>
       <input type="text" data-f="mission" list="rz-missions" placeholder="ex. Rénovation complète" value="${esc(r.mission||'')}">
       <datalist id="rz-missions">${RZ_MISSIONS.map(m=>'<option value="'+esc(m)+'">').join('')}</datalist></label>
-    <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Catégorie — la section du site</span>
+    <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Catégorie</span>
       <select data-f="categorie"></select></label>
     <label class="fld rz-perso" style="flex:1;min-width:230px"><span class="lbl">Où sur le site</span>
       <span class="rz-perso-in"><input type="checkbox" data-perso${r.personnelle?' checked':''}>
-        <span>Réalisation <b>personnelle</b> — elle quitte la liste principale et le bandeau d’accueil, et rejoint sa propre section.</span></span></label>`;
+        <span>Réalisation <b>personnelle</b> (quitte la liste principale, section à part)</span></span></label>`;
   /* Un menu, pas un champ libre : deux orthographes du même mot fabriquaient deux sections
      sur le site. La dernière ligne ouvre les réglages pour ajouter ou renommer une
      catégorie — la liste se gère depuis le CRM, sans toucher au code. */
@@ -5690,15 +5700,13 @@ function renderRealisationDetail(host,r){
   });
   const sel=meta.querySelector('[data-f="clientId"]');
   sel.innerHTML='<option value="">— aucun —</option>'+clients.map(c=>`<option value="${c.id}"${r.clientId===c.id?' selected':''}>${esc(c.name||'Client')}</option>`).join('');
-  head.appendChild(meta);
   const liens=buildRealisationLiens(r);
-  if(liens)head.appendChild(liens);
 
   /* Le texte de présentation est publié tel quel sur le site : c'est ce qui transforme une
      galerie de photos en projet raconté. Il reste facultatif. */
   const pres=document.createElement('div');pres.className='rz-pres';
-  pres.innerHTML=`<label class="fld"><span class="lbl">Texte de présentation (publié sur le site)</span>
-      <textarea data-f="texte" rows="3" maxlength="900" placeholder="Ce que le chantier a demandé, ce qui a été fait, les partis pris. Deux ou trois phrases suffisent.">${esc(r.texte||'')}</textarea></label>
+  pres.innerHTML=`<label class="fld"><span class="lbl">Texte de présentation</span>
+      <textarea data-f="texte" rows="3" maxlength="900" placeholder="Le chantier en deux ou trois phrases, en français">${esc(r.texte||'')}</textarea></label>
     <div class="rz-pres-acts">
       <button class="mini" data-redige>✨ Rédiger un texte</button>
       <span class="rz-pres-n"></span>
@@ -5720,11 +5728,40 @@ function renderRealisationDetail(host,r){
     /* Changer de client change les raccourcis affichés juste en dessous : on redessine. */
     el.addEventListener('change',()=>{ecrire();if(el.dataset.f==='clientId'){saveRealisations();renderRealisations();}});
   });
-  head.appendChild(pres);
+  /* FICHE COMPACTE (16 déc. 2026, Raphaël : « c'est trop chargé ») : une ligne de résumé,
+     et le formulaire complet se déplie par « Modifier ». Rien n'est retiré. Le choix
+     (replié / déplié) est gardé sur l'appareil ; une fiche sans nom naît dépliée. */
+  const fiche=document.createElement('details');fiche.className='rz-fiche';
+  let memo=null;try{memo=localStorage.getItem('rz-fiche-ouverte');}catch(e){}
+  fiche.open=memo===null?!String(r.title||'').trim():memo==='1';
+  const resume=document.createElement('summary');
+  resume.innerHTML='<span class="rz-fiche-t"></span><span class="rz-fiche-s"></span><span class="rz-fiche-chip"></span><span class="rz-fiche-edit"><span class="o-plie">✎ Modifier</span><span class="o-deplie">▲ Replier</span></span>';
+  const majResume=()=>{
+    const cl=(clients.find(c=>c.id===r.clientId)||{}).name;
+    resume.querySelector('.rz-fiche-t').textContent=r.title||'Réalisation sans titre';
+    resume.querySelector('.rz-fiche-s').textContent=[r.lieu,r.date,r.categorie,r.surface,cl].filter(x=>String(x||'').trim()).join(' · ');
+    const chip=resume.querySelector('.rz-fiche-chip');
+    chip.textContent=!r.published?'Pas en ligne':(plan.rien?'En ligne':'À republier');
+    chip.className='rz-fiche-chip '+(!r.published?'off':(plan.rien?'ok':'maj'));
+  };
+  majResume();
+  fiche.addEventListener('toggle',()=>{try{localStorage.setItem('rz-fiche-ouverte',fiche.open?'1':'0');}catch(e){}});
+  fiche.appendChild(resume);
+  fiche.appendChild(meta);
+  if(liens)fiche.appendChild(liens);
+  fiche.appendChild(pres);
+  head.insertBefore(fiche,back.nextSibling);
+  [...meta.querySelectorAll('[data-f]'),perso].forEach(el=>{el.addEventListener('input',majResume);el.addEventListener('change',majResume);});
+  /* Traductions : le site traduit déjà tout seul (voir site-vitrine/README.md) ; la saisie
+     à la main reste possible, repliée. */
   const trad=buildRealisationTraductions(r);
-  if(trad)head.appendChild(trad);
+  if(trad)head.insertBefore(trad,fiche.nextSibling);
   host.appendChild(head);
 
+  /* Barre collée sous la barre du CRM quand on défile dans les photos. */
+  const tb=document.querySelector('.toolbar');
+  rzAjusterBarreCollee(bar);
+  host.appendChild(bar);
   if((r.photos||[]).length&&!_rzSelMode&&!_rzOrderMode)host.appendChild(buildTailleVignettes(r));
   const grid=document.createElement('div');grid.className='rz-photos rz-taille-'+rzTailleVignettes()+(_rzOrderMode?' rz-ordering':'');
   (r.photos||[]).forEach((p,idx)=>{
@@ -5929,13 +5966,18 @@ function rzSetCover(r,pid){
    l'anglais et l'hébreu. Un champ laissé vide n'est pas un trou : le site affiche alors le
    français — c'est écrit sous le champ. */
 let _rzLang='en';
+let _rzTradOuvert=false;
 function buildRealisationTraductions(r){
   const actives=siteLanguesActives().filter(l=>l!=='fr');
   if(!actives.length)return null;
   if(actives.indexOf(_rzLang)<0)_rzLang=actives[0];
   const L=_rzLang, def=SITE_LANGUES.find(l=>l.code===L)||{nom:L,dir:'ltr'};
   const rtl=def.dir==='rtl'?' dir="rtl"':'';
-  const box=document.createElement('div');box.className='rz-trad';
+  const box=document.createElement('details');box.className='rz-trad';
+  box.open=_rzTradOuvert;
+  box.addEventListener('toggle',()=>{_rzTradOuvert=box.open;});
+  const sm=document.createElement('summary');sm.textContent='Traductions (facultatif) — le site traduit déjà tout seul';
+  box.appendChild(sm);
   const ong=document.createElement('div');ong.className='site-onglets';
   actives.forEach(c=>{
     const l=SITE_LANGUES.find(x=>x.code===c);
@@ -5944,8 +5986,6 @@ function buildRealisationTraductions(r){
     b.addEventListener('click',()=>{_rzLang=c;renderRealisations();});
     ong.appendChild(b);
   });
-  const n=document.createElement('span');n.className='site-onglets-note';n.textContent='traductions pour le site public';
-  ong.appendChild(n);
   box.appendChild(ong);
   const repli=(cle)=>(!String(realTexte(r,cle,L)).trim()&&String(r[cle]||'').trim())
     ?'<p class="site-repli">Non traduit — le français s’affichera.</p>':'';
@@ -5955,10 +5995,10 @@ function buildRealisationTraductions(r){
       <input type="text" data-t="title"${rtl} value="${esc(realTexte(r,'title',L))}" placeholder="${esc(r.title||'—')}">${repli('title')}</label>
     <label class="fld" style="flex:1;min-width:150px"><span class="lbl">Lieu — ${esc(def.nom)}</span>
       <input type="text" data-t="lieu"${rtl} value="${esc(realTexte(r,'lieu',L))}" placeholder="${esc(r.lieu||'—')}">
-      <span class="msub" style="font-size:10.5px">Les villes courantes sont déjà traduites par le site.</span>${repli('lieu')}</label>
+${repli('lieu')}</label>
     <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Type de mission — ${esc(def.nom)}</span>
       <input type="text" data-t="mission"${rtl} value="${esc(realTexte(r,'mission',L))}" placeholder="${esc(r.mission||'—')}">
-      <span class="msub" style="font-size:10.5px">Les missions de la liste sont déjà traduites par le site.</span>${repli('mission')}</label>
+${repli('mission')}</label>
     </div>
     <label class="fld"><span class="lbl">Texte de présentation — ${esc(def.nom)}</span>
       <textarea data-t="texte" rows="3" maxlength="900"${rtl} placeholder="${esc((r.texte||'').slice(0,120)||'—')}">${esc(realTexte(r,'texte',L))}</textarea>${repli('texte')}</label>`;
@@ -6023,28 +6063,57 @@ function openPhotoTextDialog(r,p){
 /* ============ ACTIONS SUR UNE PHOTO ============
    Une vignette de 160 px ne peut pas porter six boutons : tout ce qui n'est pas « ouvrir »
    ou « supprimer » passe par ce menu, comme dans n'importe quelle galerie. */
+/* UNE SEULE LISTE d'actions sur des photos (16 déc. 2026, Raphaël : « toutes les mêmes
+   fonctionnalités d'un coup, peu importe où je suis »). La barre de sélection multiple et le
+   menu ⋯ d'une photo la lisent toutes deux : ajouter une action ici l'ajoute aux deux.
+   `ids` = les photos visées (une seule pour le menu ⋯). Les fonctions qui lisent la
+   sélection (_rzSel) la reçoivent posée juste avant l'appel. */
+function rzActionsPhotos(r,ids){
+  const n=ids.length;
+  const sur=fn=>()=>{_rzSel.clear();ids.forEach(i=>_rzSel.add(i));fn();};
+  const ph=(r.photos||[]).filter(p=>ids.indexOf(p.id)>=0);
+  return [
+    {k:'site',c:'primary',ico:'🌐',txt:'Site',run:sur(()=>rzAskSelectionSite(r))},
+    {k:'cote',ico:'🚫',txt:'Mettre de côté',tc:'De côté',run:sur(()=>rzMettreDeCote(r,true))},
+    {k:'reprendre',ico:'↩',txt:'Reprendre',run:sur(()=>rzMettreDeCote(r,false))},
+    {k:'ia',ico:'✨',txt:'Retoucher',run:()=>openIaSerieDialog(r,new Set(ids))},
+    {k:'dl',ico:'⬇',txt:'Télécharger',tc:'Export',run:()=>rzAskDownload(r,ph)},
+    {k:'del',c:'btn-onlight',ico:'🗑',txt:'Supprimer',run:n===1?()=>delPhoto(r,ids[0]):sur(()=>rzDeleteSelected(r))}
+  ];
+}
 function openPhotoMenu(r,p){
   const estCouv=r.cover===p.id;
+  const idx=(r.photos||[]).findIndex(x=>x.id===p.id), total=(r.photos||[]).length;
+  const A={};rzActionsPhotos(r,[p.id]).forEach(a=>{A[a.k]=a;});
+  const hors=!!p.horsSite;
+  /* Ce menu offre tout ce que la barre du haut et la barre de sélection offrent, appliqué à
+     CETTE photo : publier, mettre de côté, retoucher, déplacer, sélectionner… */
+  const liste=[
+    ['edit','🖼 Ouvrir l’éditeur',()=>openPhotoEditor(r.id,p.id)],
+    ['text','✎ Titre et légende',()=>openPhotoTextDialog(r,p)],
+    photoVersions(p).length?['ver','🖼 Version publiée : '+photoVersionLabel(p,photoActiveId(p)),()=>openPhotoVersionDialog(r,p)]:null,
+    ['ia','✨ Retoucher cette photo',A.ia.run],
+    ['cover','★ '+(estCouv?'Déjà en couverture':'Mettre en couverture'),()=>rzSetCover(r,p.id),estCouv],
+    ['repl','⇄ Remplacer la photo',()=>rzReplacePhoto(r,p)],
+    ['pubphoto','🌐 Publier uniquement cette photo',A.site.run],
+    ['site',hors?'↩ Reprendre dans la sélection (remettre sur le site)':'🗂 Mettre de côté (ne pas publier)',()=>photoToggleSite(r,p)],
+    ['recule','◀ Reculer d’une place',()=>rzMovePhoto(r,p.id,-1),idx<=0],
+    ['avance','▶ Avancer d’une place',()=>rzMovePhoto(r,p.id,1),idx>=total-1],
+    ['ordre','⇅ Réordonner toutes les photos',()=>rzToggleOrderMode(true)],
+    ['sel','☑ Sélectionner (avec celle-ci)',()=>{_rzSel.clear();_rzSel.add(p.id);rzToggleSelectMode(true);_rzSel.add(p.id);renderRealisations();}],
+    ['doublons','⧉ Chercher les doublons',()=>rzChercherDoublons(r)],
+    ['dl','⬇ Télécharger',A.dl.run],
+    ['pubr',r.published?'⬆ Republier le projet':'🌐 Publier le projet',()=>askPublishRealisation(r)],
+    ['del','🗑 Supprimer cette photo',A.del.run]
+  ].filter(Boolean);
   openModal(`<button class="modal-x" onclick="closeModal()">×</button>
     <h3 style="font-size:19px">${esc(p.name||'Photo')}</h3>
     <p class="msub">${p.caption?esc(p.caption):'Aucune légende. Elle s’affiche sous la photo sur le site.'}</p>
-    <div class="ph-menu">
-      <button class="mini" data-edit>🖼 Ouvrir l’éditeur</button>
-      <button class="mini" data-text>✎ Titre et légende</button>
-      ${photoVersions(p).length?`<button class="mini" data-ver>🖼 Version publiée : ${esc(photoVersionLabel(p,photoActiveId(p)))}</button>`:''}
-      <button class="mini" data-site>${p.horsSite?'↩ Reprendre dans la sélection (remettre sur le site)':'🗂 Mettre de côté (ne pas publier)'}</button>
-      <button class="mini" data-cover ${estCouv?'disabled':''}>★ ${estCouv?'Déjà en couverture':'Mettre en couverture'}</button>
-      <button class="mini" data-repl>⇄ Remplacer la photo</button>
-      <button class="mini" data-dl>⬇ Télécharger</button>
-    </div>`);
-  const go=(sel,fn)=>{const b=document.querySelector('#modal [data-'+sel+']');if(b)b.addEventListener('click',()=>{closeModal();fn();});};
-  go('edit',()=>openPhotoEditor(r.id,p.id));
-  go('text',()=>openPhotoTextDialog(r,p));
-  go('ver',()=>openPhotoVersionDialog(r,p));
-  go('site',()=>photoToggleSite(r,p));
-  if(!estCouv)go('cover',()=>rzSetCover(r,p.id));
-  go('repl',()=>rzReplacePhoto(r,p));
-  go('dl',()=>rzAskDownload(r,[p]));
+    <div class="ph-menu">${liste.map(x=>`<button class="mini" data-${x[0]}${x[3]?' disabled':''}>${esc(x[1])}</button>`).join('')}</div>`);
+  liste.forEach(x=>{
+    const b=document.querySelector('#modal [data-'+x[0]+']');
+    if(b&&!x[3])b.addEventListener('click',()=>{closeModal();x[2]();});
+  });
 }
 /* La marche à suivre pour afficher le solde. C'est la SEULE chose de tout le CRM qui ne peut
    pas se faire depuis ici : créer une clé sur un compte fal.ai demande d'être connecté à ce
@@ -6666,7 +6735,7 @@ function renderProduitDetail(host,p){
       <input type="text" data-p="prix" value="${esc(p.prix||'')}" placeholder="ex. 180 ₪ / m²"></label>
     <label class="fld" style="flex:1;min-width:140px"><span class="lbl">Disponibilité</span>
       <select data-p="dispo">${PROD_DISPO.map(d=>`<option value="${d.id}"${p.dispo===d.id?' selected':''}>${esc(d.label)}</option>`).join('')}</select></label>
-    <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Catégorie — la section du site</span>
+    <label class="fld" style="flex:1;min-width:170px"><span class="lbl">Catégorie</span>
       <select data-p="categorie"></select></label>`;
   const selCat=meta.querySelector('[data-p="categorie"]');
   selCat.innerHTML='<option value="">— aucune —</option>'
@@ -7775,22 +7844,34 @@ function rzAskSelectionSite(r){
   });
 }
 
+/* « Mettre de côté » / « Reprendre » sur une SÉLECTION : mêmes gestes que le menu ⋯ d'une
+   photo (champ horsSite, même trace dans l'historique). Confirmation seulement si une photo
+   concernée est déjà en ligne : elle serait retirée du site à la prochaine publication. */
+function rzMettreDeCote(r,hors){
+  const photos=rzSelectedPhotos(r).filter(p=>!!p.horsSite!==hors);
+  const n=photos.length;
+  if(!n){toast(hors?'Ces photos sont déjà de côté':'Ces photos sont déjà dans la sélection du site');return;}
+  const enLigne=hors&&photos.some(p=>r.published&&photoPubState(r,p)==='enligne');
+  const acte=()=>{
+    photos.forEach(p=>{p.horsSite=hors;photoTouch(p,hors?'horssite':'sursite','');});
+    r.updatedAt=Date.now();_rzSel.clear();_rzSelMode=false;
+    saveRealisations();renderRealisations();
+    toast(hors?'Photos mises de côté : grisées, elles ne partent pas sur le site':'Photos reprises dans la sélection du site');
+  };
+  if(!enLigne)return acte();
+  askConfirm('Certaines de ces photos sont déjà en ligne : elles seront retirées du site à la prochaine publication. Rien n’est supprimé du CRM.',acte);
+}
 function buildSelectionBar(r){
   const bar=document.createElement('div');
   bar.className='rz-selbar';
   const n=_rzSel.size, total=(r.photos||[]).length;
-  bar.innerHTML=`<span class="rz-selcount">${n} sur ${total}</span>
+  const acts=rzActionsPhotos(r,[..._rzSel]);
+  bar.innerHTML=`<div class="rz-selhead"><span class="rz-selcount">${n} sur ${total}</span>
     <button class="mini" data-all>${n===total&&total?'Tout désélectionner':'Tout sélectionner'}</button>
-    <button class="btn btn-primary" data-site ${n?'':'disabled'}>🌐 Site${n?' ('+n+')':''}</button>
-    <button class="btn" data-ia ${n?'':'disabled'}>✨ Retoucher${n?' ('+n+')':''}</button>
-    <button class="btn" data-dl ${n?'':'disabled'}>⬇ Télécharger${n?' ('+n+')':''}</button>
-    <button class="btn btn-onlight" data-del ${n?'':'disabled'}>🗑 Supprimer${n?' ('+n+')':''}</button>
-    <button class="mini" data-cancel>Annuler</button>`;
+    <button class="mini" data-cancel>Annuler</button></div>
+    <div class="rz-selacts">${acts.map(a=>`<button class="btn ${a.c||''}" data-${a.k} ${n?'':'disabled'}><span class="i">${a.ico}</span><span class="t">${a.txt}</span><span class="tc">${a.tc||a.txt}</span>${n?'<span class="n">('+n+')</span>':''}</button>`).join('')}</div>`;
   bar.querySelector('[data-all]').addEventListener('click',()=>rzSelectAll(r));
-  bar.querySelector('[data-site]').addEventListener('click',()=>rzAskSelectionSite(r));
-  bar.querySelector('[data-ia]').addEventListener('click',()=>openIaSerieDialog(r,_rzSel));
-  bar.querySelector('[data-dl]').addEventListener('click',()=>rzAskDownload(r,rzSelectedPhotos(r)));
-  bar.querySelector('[data-del]').addEventListener('click',()=>rzDeleteSelected(r));
+  acts.forEach(a=>bar.querySelector('[data-'+a.k+']').addEventListener('click',a.run));
   bar.querySelector('[data-cancel]').addEventListener('click',()=>rzToggleSelectMode(false));
   return bar;
 }

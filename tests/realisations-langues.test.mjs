@@ -55,6 +55,7 @@ check('Un champ non traduit dit que le français s’affichera',
 const debord = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 check('La fiche tient dans un écran de 390 px', debord <= 1, debord + 'px');
 
+await page.locator('.rz-trad > summary').click(); // bloc replié par défaut
 await page.fill('.rz-trad [data-t="title"]', 'Tech Office');
 await page.waitForTimeout(200);
 await page.locator('.rz-trad .site-onglet', { hasText: 'עברית' }).click();

@@ -1700,7 +1700,21 @@ const UI_HE={
   "Les missions de la liste sont déjà traduites par le site.":"סוגי העבודה שברשימה כבר מתורגמים על ידי האתר.",
   "Texte de présentation — {16}":"טקסט הצגה — {16}",
   "Légende — {1}":"כיתוב — {1}",
-  "(vide = le français s’affiche)":"(ריק = יוצג הטקסט בצרפתית)"
+  "(vide = le français s’affiche)":"(ריק = יוצג הטקסט בצרפתית)",
+  "Ces photos sont déjà de côté":"התמונות האלה כבר בצד",
+  "Ces photos sont déjà dans la sélection du site":"התמונות האלה כבר בבחירה לאתר",
+  "Photos mises de côté : grisées, elles ne partent pas sur le site":"התמונות הועברו הצידה: מוצגות באפור ולא יעלו לאתר",
+  "Photos reprises dans la sélection du site":"התמונות הוחזרו לבחירה לאתר",
+  "Certaines de ces photos sont déjà en ligne : elles seront retirées du site à la prochaine publication. Rien n’est supprimé du CRM.":"חלק מהתמונות כבר באתר: הן יוסרו ממנו בפרסום הבא. שום דבר לא נמחק מה-CRM.",
+  "Pas encore sur le site : rien ne part tant que vous ne cliquez pas sur « Publier ».":"עוד לא באתר: שום דבר לא עולה עד שתלחצו על „פרסום”.",
+  "Publication en cours : elle continue toute seule si vous quittez cet écran.":"הפרסום מתבצע: הוא ממשיך לבד גם אם תעזבו את המסך.",
+  "Pas en ligne":"לא באתר",
+  "▲ Replier":"▲ סגירה",
+  "Texte de présentation":"טקסט הצגה",
+  "Tout télécharger":"הורדת הכול",
+  "Traductions (facultatif) — le site traduit déjà tout seul":"תרגומים (לא חובה) — האתר מתרגם כבר לבד",
+  "(quitte la liste principale, section à part)":"(יוצא מהרשימה הראשית, קטע נפרד)",
+  "Le chantier en deux ou trois phrases, en français":"הפרויקט בשניים-שלושה משפטים, בצרפתית"
 };
 
 const UI_PATTERNS_HE=[

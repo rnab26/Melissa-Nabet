@@ -1753,7 +1753,21 @@ const UI_EN={
   'Les missions de la liste sont déjà traduites par le site.':'The assignments in the list are already translated by the site.',
   'Texte de présentation — {16}':'Presentation text — {16}',
   'Légende — {1}':'Caption — {1}',
-  '(vide = le français s’affiche)':'(empty = French is shown)'
+  '(vide = le français s’affiche)':'(empty = French is shown)',
+  'Ces photos sont déjà de côté':'These photos are already set aside',
+  'Ces photos sont déjà dans la sélection du site':'These photos are already in the site selection',
+  'Photos mises de côté : grisées, elles ne partent pas sur le site':'Photos set aside: greyed out, they will not go on the site',
+  'Photos reprises dans la sélection du site':'Photos put back in the site selection',
+  'Certaines de ces photos sont déjà en ligne : elles seront retirées du site à la prochaine publication. Rien n’est supprimé du CRM.':'Some of these photos are already online: they will be removed from the site at the next publication. Nothing is deleted from the CRM.',
+  'Pas encore sur le site : rien ne part tant que vous ne cliquez pas sur « Publier ».':'Not on the site yet: nothing goes online until you click “Publish”.',
+  'Publication en cours : elle continue toute seule si vous quittez cet écran.':'Publishing in progress: it carries on by itself if you leave this screen.',
+  'Pas en ligne':'Not online',
+  '▲ Replier':'▲ Collapse',
+  'Texte de présentation':'Presentation text',
+  'Tout télécharger':'Download all',
+  'Traductions (facultatif) — le site traduit déjà tout seul':'Translations (optional) — the site already translates by itself',
+  '(quitte la liste principale, section à part)':'(leaves the main list, separate section)',
+  'Le chantier en deux ou trois phrases, en français':'The project in two or three sentences, in French'
 };
 /* Un texte fixe va dans l'index exact ; un texte avec « {1} », « {2}… » (un nom, un nombre inséré
    par l'application) devient un motif. Les trous sont numérotés comme dans le code : la phrase
