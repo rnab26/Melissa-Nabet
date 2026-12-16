@@ -62,6 +62,7 @@ check('On peut ne pas ranger un projet, et le menu le dit',
 check('Le menu mène aux réglages pour en ajouter une',
   /Gérer les catégories/.test(menu.options[menu.options.length - 1]), menu.options[menu.options.length - 1]);
 
+await page.evaluate(() => { document.querySelector('#rz-body .rz-fiche').open = true; }); // la fiche est repliée par défaut
 await page.selectOption('#rz-body [data-f="categorie"]', 'Bureaux');
 await page.waitForTimeout(400);
 check('Le choix est enregistré sur la réalisation',

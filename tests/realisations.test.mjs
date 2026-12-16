@@ -5781,6 +5781,35 @@ check('Tâche : ce qui est écrit est enregistré et affiché aussitôt, sans ro
   notesTache.detail === 'Rappeler avant vendredi.' && notesTache.champVu === 1
   && /vendredi/.test(notesTache.apercu), JSON.stringify(notesTache));
 
+// --- Fiche compacte, barre d'actions au-dessus des photos, « Mettre de côté (n) » en sélection (16 déc.)
+await page.setViewportSize({ width: 390, height: 844 });
+const epure = await page.evaluate(() => {
+  try { localStorage.removeItem('rz-fiche-ouverte'); } catch (e) {}
+  const r = normalizeRealisation({ id: 'epure1', title: 'Projet épuré', date: '2026' });
+  r.photos = [1, 2, 3].map(i => ({ id: 'ep' + i, name: 'p' + i + '.jpg', w: 100, h: 100 }));
+  realisations.push(r); _rzOpenId = r.id; _rzSelMode = false; _rzSel.clear(); renderRealisations();
+  const fiche = document.querySelector('#rz-body .rz-fiche'), bar = document.querySelector('#rz-body .rz-actions');
+  const grille = document.querySelector('#rz-body .rz-photos');
+  const repliee = fiche && !fiche.open;
+  const barreAvantGrille = !!(bar && grille && (bar.compareDocumentPosition(grille) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const sticky = bar && getComputedStyle(bar).position === 'sticky';
+  const formPresent = !!document.querySelector('#rz-body .rz-fiche [data-f="title"]');
+  // sélection : mettre de côté grise les photos
+  const ids = r.photos.slice(0, 2).map(p => p.id);
+  r.photos.forEach(p => { p.horsSite = false; });
+  rzToggleSelectMode(true); ids.forEach(i => _rzSel.add(i)); renderRealisations();
+  const bout = document.querySelector('#rz-body .rz-selbar [data-cote]');
+  const libelle = bout ? bout.textContent : '';
+  if (bout) bout.click();
+  const apres = r.photos.slice(0, 2).map(p => !!p.horsSite);
+  const grisees = document.querySelectorAll('#rz-body .rz-hors-site').length;
+  return { repliee, barreAvantGrille, sticky, formPresent, libelle, apres, grisees };
+});
+check('Fiche : repliée en une ligne, formulaire complet toujours présent', epure.repliee && epure.formPresent, JSON.stringify(epure));
+check('Actions : barre juste au-dessus des photos et collée en haut', epure.barreAvantGrille && epure.sticky, JSON.stringify(epure));
+check('Sélection : « Mettre de côté (2) » grise les photos choisies', /Mettre de côté/.test(epure.libelle) && /\(2\)/.test(epure.libelle)
+  && epure.apres.every(Boolean) && epure.grisees === 2, JSON.stringify(epure));
+
 const realErrors = errors.filter(e => !/favicon|net::ERR|Failed to load resource|supabase|Access-Control|CORS|manifeste illisible : network error|retouche IA Error: fal\.ai a refusé la demande \(HTTP 422\)|publication Error: réseau indisponible|import photo Error: image illisible|publication Error: image illisible pour « photo-cassee\.jpg »|retouche IA série Error: fal\.ai a refusé la demande \(HTTP 422\)|reprise retouche IA Error: Demande introuvable chez fal\.ai|texte réalisation Error: IA indisponible \(HTTP 502\)|infos du site \{message: réseau indisponible\}|publication \{message: réseau indisponible\}|remplacement photo Error: réseau indisponible|import photo Error: réseau indisponible|suppression réalisation \{message: réseau indisponible\}|texte réalisation Error: Erreur API Anthropic|coût Anthropic Error: réseau indisponible/i.test(e));
 check('Aucune erreur JavaScript', realErrors.length === 0, realErrors.slice(0, 4).join(' | '));
 
