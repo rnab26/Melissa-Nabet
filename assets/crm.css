@@ -920,7 +920,9 @@
   .rz-ph-cap.vide{color:var(--stone-light);font-style:normal;}
   /* Une photo écartée du site reste lisible, mais on doit voir d'un coup d'œil qu'elle ne
      part pas : elle est en retrait, pas cachée. */
-  .rz-hors-site .rz-ph-vue{opacity:.5;filter:grayscale(.5);}
+  .rz-hors-site .rz-ph-vue{opacity:.4;filter:grayscale(1);}
+  .rz-hors-site .rz-ph-vue::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,.35);pointer-events:none;}
+  .rz-hors-site .rz-ph-txt{opacity:.55;}
   .rz-tag.t-ecartee{background:rgba(61,57,52,.86);color:#fff;}
   .ph-menu .mini.on{border-color:var(--oxblood);color:var(--oxblood);font-weight:700;}
   /* Sous chaque « va partir », le nom de la version retenue : sans lui, deux vignettes qui

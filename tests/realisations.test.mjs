@@ -1610,13 +1610,13 @@ const ecart = await page.evaluate(async () => {
     total: (r.photos || []).length, publiees: photosPubliees(r).length };
 });
 check('Site : le menu ⋯ propose d’écarter une photo de la publication',
-  /Ne pas publier/.test(ecart.libelle), ecart.libelle);
+  /Mettre de côté/.test(ecart.libelle), ecart.libelle);
 check('Site : la confirmation dit qu’elle reste dans le CRM et qu’elle sera retirée du site',
   /reste dans le CRM/.test(ecart.question) && /retirée du site/.test(ecart.question), ecart.question.slice(0, 120));
 check('Site : la photo écartée sort du plan de publication et compte comme retirée',
   ecart.horsSite && !ecart.dansLePlan && ecart.ecartees === 1 && ecart.retirees === 1, JSON.stringify(ecart));
 check('Site : la vignette le montre — pastille et mise en retrait',
-  /écartée du site/.test(ecart.pastille) && ecart.enRetrait, ecart.pastille);
+  /de côté/.test(ecart.pastille) && ecart.enRetrait, ecart.pastille);
 check('Site : l’historique de la photo en garde la trace', /horssite/.test(ecart.hist), ecart.hist);
 
 // --- LA SÉLECTION PAR LOTS COMMANDE LE SITE. C'était le reproche exact : « je fais une
@@ -1871,7 +1871,7 @@ await page.evaluate(async () => {
   renderRealisations();
 });
 check('Écran : le menu ⋯ propose la version publiée ET l’exclusion du site',
-  choixTel.entrees.some(t => /Version publiée/.test(t)) && choixTel.entrees.some(t => /Remettre sur le site/.test(t)),
+  choixTel.entrees.some(t => /Version publiée/.test(t)) && choixTel.entrees.some(t => /Reprendre dans la sélection/.test(t)),
   choixTel.entrees.join(' | '));
 check('Écran : rien ne déborde à 390 px, grille et menu',
   choixTel.debordGrille <= 1 && choixTel.debordMenu <= 1,
