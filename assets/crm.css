@@ -1537,3 +1537,4 @@ button,.btn,.mini,.vnav,.seg-btn,.acc-head,.navbas button{touch-action:manipulat
   .btn:active,.mini:active,.vnav:active,.view-switch button:active{transform:none;}
   #devis-tab-fab:active{transform:translateX(-50%);}
 }
+.doc-local{font-size:11px;color:#9a5b2e;margin:2px 0 4px;line-height:1.3;}

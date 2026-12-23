@@ -8,6 +8,10 @@ Trois suites :
   d'un coup, envoi bloqué qui ne fige plus le lot, enregistrement photo par photo, reprise sans
   doublon, écran gardé allumé, Boutique sur le même moteur). Port 8899 :
   `node tests/import-gros-lot.test.mjs`.
+- `tests/documents.test.mjs` — les **documents** des clients et des tâches : envoi raté marqué puis
+  renvoyé tout seul, message clair et « Remettre le fichier » quand il manque partout, PDF ouvert par
+  une adresse blob: (téléchargé sans lecteur PDF, comme sur Android). Port 8899 :
+  `node tests/documents.test.mjs`.
 - `tests/visionneuse.test.mjs` — la **visionneuse plein écran** de la galerie (balayer, double-toucher
   pour zoomer, bandeau de vignettes, clavier, « Retoucher », retour sur la dernière photo vue) et
   les **trois tailles de vignettes**. Port 8899 : `node tests/visionneuse.test.mjs`.

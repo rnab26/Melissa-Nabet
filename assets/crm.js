@@ -2597,8 +2597,10 @@ const docStore={
         const blob=dataUriToBlob(obj.dataUri);
         const {error}=await sb.storage.from(DOC_BUCKET).upload(ownerId+'/'+id,blob,{contentType:obj.type||'application/octet-stream',upsert:true});
         if(error)throw error;
-      }catch(e){console.error('doc cloud upload',e);toast('⚠️ Document gardé sur cet appareil seulement (échec envoi cloud)');}
+        return true;
+      }catch(e){console.error('doc cloud upload',e);toast('⚠️ Document gardé sur cet appareil seulement (échec envoi cloud) — il sera renvoyé tout seul');}
     }
+    return false;
   },
   async get(id){
     const local=await store.get('mn_doc_'+id);
@@ -2652,7 +2654,7 @@ async function attachFiles(c,ligneId,files){
     const isCad=CAD_EXT.test(file.name);
     const max=isCad?CAD_MAX_SIZE:4*1024*1024;
     if(file.size>max){toast(file.name+' : trop lourd (>'+(max/1024/1024)+' Mo), ignoré');continue;}
-    try{const doc=await readFileAsDoc(file);const id=uid();await docStore.save(id,doc);c.docs=c.docs||[];c.docs.push({id,name:doc.name,type:doc.type,ligneId:ligneId||null});n++;}catch(e){toast('Échec import '+file.name);}
+    try{const doc=await readFileAsDoc(file);const id=uid();const nuage=await docStore.save(id,doc);c.docs=c.docs||[];c.docs.push({id,name:doc.name,type:doc.type,ligneId:ligneId||null,nuage});n++;}catch(e){toast('Échec import '+file.name);}
   }
   saveClients();renderClients();if(n)toast(n+' document(s) ajouté(s)');
 }
@@ -2739,6 +2741,7 @@ function buildDocGallery(c){
     tile.innerHTML=`<div class="doc-thumb" data-open>${isImg?'<img alt="">':(CAD_EXT.test(d.name)?'📐':'📄')}</div>
       <input class="doc-name" value="${esc(d.name)}">
       <div class="doc-line">${ligne?esc(ligne.type||'ligne'):'— général'}</div>
+      ${d.nuage===false?'<div class="doc-local" title="Pas encore dans le cloud : renvoyé tout seul dès que possible">⚠ seulement sur l’appareil qui l’a ajouté</div>':''}
       <div class="doc-tools"><button data-open>Voir</button><button data-del>Suppr.</button></div>`;
     if(isImg){const im=tile.querySelector('.doc-thumb img');docStore.get(d.id).then(doc=>{if(doc&&im)im.src=doc.dataUri;});}
     tile.querySelectorAll('[data-open]').forEach(el=>el.addEventListener('click',()=>openDoc(d)));
@@ -2751,12 +2754,105 @@ function buildDocGallery(c){
   g.appendChild(addBtn);
   return g;
 }
-async function openDoc(d){
-  const doc=await docStore.get(d.id);if(!doc){toast('Document introuvable');return;}
+/* ---- OUVRIR UN DOCUMENT (23 déc. 2026) ----
+   Raphaël : « je n'arrive plus à accéder à certains documents ». Deux causes, constatées :
+   1. un document dont l'envoi dans le cloud avait échoué n'existait QUE sur l'appareil qui
+      l'avait ajouté ; ailleurs, « Document introuvable », sans rien dire de plus. On
+      explique maintenant pourquoi, et l'on propose de remettre le fichier à sa place ;
+   2. un PDF s'ouvrait dans une page vide qui l'intégrait (iframe d'une adresse data:) :
+      Chrome sur Android n'affiche pas un PDF de cette façon. Il s'ouvre maintenant par une
+      adresse de fichier (blob:) que le navigateur — ou l'application PDF du téléphone —
+      sait ouvrir, et à défaut il est téléchargé. */
+async function openDoc(d,proprio){
+  const doc=await docStore.get(d.id);
+  if(!doc){docIntrouvable(d,proprio);return;}
   const type=doc.type||d.type||'';
   if(type.indexOf('image/')===0){openModal(`<button class="modal-x" onclick="closeModal()">×</button><h3 style="font-size:16px;margin-bottom:10px">${esc(d.name)}</h3><img src="${doc.dataUri}" style="max-width:100%;border-radius:5px">`);}
   else if(CAD_EXT.test(d.name)){openCadViewer(d,doc);}
-  else{const w=window.open();if(w){w.document.write('<title>'+esc(d.name)+'</title><iframe src="'+doc.dataUri+'" style="position:fixed;inset:0;width:100%;height:100%;border:none"></iframe>');w.document.close();}else{toast('Autorisez les pop-ups pour ouvrir le document');}}
+  else ouvrirFichierDoc(d,doc,type);
+}
+function ouvrirFichierDoc(d,doc,type){
+  let url;
+  try{
+    const blob=dataUriToBlob(doc.dataUri);
+    url=URL.createObjectURL(type&&blob.type!==type?new Blob([blob],{type}):blob);
+  }catch(e){toast('Document illisible');return;}
+  setTimeout(()=>URL.revokeObjectURL(url),5*60000);
+  /* Sans lecteur PDF dans le navigateur (Chrome Android), ouvrir l'adresse ne montre rien :
+     on télécharge directement, le téléphone propose alors de l'ouvrir. */
+  const lecteur=type!=='application/pdf'||navigator.pdfViewerEnabled!==false;
+  const w=lecteur?window.open(url,'_blank'):null;
+  if(!w){
+    const a=document.createElement('a');a.href=url;a.download=d.name||'document';a.rel='noopener';
+    document.body.appendChild(a);a.click();a.remove();
+    toast('Document téléchargé : ouvrez-le depuis la notification ou vos téléchargements');
+  }
+}
+function docIntrouvable(d,proprio){
+  openModal(`<button class="modal-x" onclick="closeModal()">×</button>
+    <h3>Document indisponible</h3>
+    <p class="msub">« ${esc(d.name||'document')} » n’a jamais été envoyé dans le cloud : son envoi avait échoué le jour où il a été ajouté. Il n’existe que sur l’appareil (téléphone, tablette ou ordinateur) qui l’a ajouté.</p>
+    <p class="msub">Ouvrez le CRM sur cet appareil : le document y sera renvoyé tout seul et redeviendra visible partout. Sinon, remettez le fichier ici, il reprendra sa place.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn btn-primary" data-remettre>⬆ Remettre le fichier</button>
+      <button class="btn btn-onlight" onclick="closeModal()">Fermer</button>
+    </div>`);
+  const b=document.querySelector('#modal [data-remettre]');
+  if(b)b.addEventListener('click',()=>{
+    closeModal();
+    choisirFichiers({accept:'image/*,application/pdf,.dwg,.dxf'},async files=>{
+      const f=files&&files[0];if(!f)return;
+      try{
+        const doc=await readFileAsDoc(f);
+        d.nuage=await docStore.save(d.id,doc);
+        d.type=doc.type;
+        if(!d.name||d.name==='document')d.name=doc.name;
+        if(proprio&&proprio.kind==='task'){proprio.obj.updatedAt=Date.now();saveTasks();renderTaskList();}
+        else{saveClients();renderClients();}
+        toast(d.nuage?'Document remis en place, visible sur tous les appareils':'Document gardé ici ; il sera renvoyé dans le cloud dès que possible');
+      }catch(e){toast('Échec : '+(f.name||'fichier'));}
+    });
+  });
+}
+/* ---- RENVOYER LES DOCUMENTS RESTÉS SUR L'APPAREIL ----
+   Au chargement du cloud et au retour du réseau : tout document dont cet appareil garde
+   une copie, mais que le cloud n'a pas, y est envoyé. C'est ce qui rend un document
+   « seulement sur l'appareil » visible partout dès que l'appareil qui l'a se reconnecte.
+   Un document marqué envoyé (`nuage:true`) n'est pas revérifié ; les anciens, sans
+   marque, le sont une fois — seulement s'ils ont une copie locale. */
+let _docsRenvoiEnCours=false;
+async function renvoyerDocsLocaux(){
+  if(_docsRenvoiEnCours||!(sb&&sbUser&&ownerId))return 0;
+  _docsRenvoiEnCours=true;
+  let n=0,changeClients=false,changeTasks=false;
+  try{
+    const lots=[];
+    (clients||[]).forEach(c=>(c.docs||[]).forEach(d=>lots.push({d,kind:'client'})));
+    (tasks||[]).forEach(t=>(t.docs||[]).forEach(d=>lots.push({d,kind:'task',t})));
+    for(const {d,kind,t} of lots){
+      if(d.nuage===true)continue;
+      const local=await store.get('mn_doc_'+d.id);
+      if(!local||!local.dataUri)continue;
+      let present=false;
+      try{
+        const {data}=await sb.storage.from(DOC_BUCKET).list(ownerId,{search:d.id,limit:5});
+        present=!!(data&&data.some(f=>f.name===d.id));
+      }catch(e){continue;}
+      if(!present){
+        try{
+          const {error}=await sb.storage.from(DOC_BUCKET).upload(ownerId+'/'+d.id,dataUriToBlob(local.dataUri),{contentType:local.type||d.type||'application/octet-stream',upsert:true});
+          if(error)continue;
+          n++;
+        }catch(e){continue;}
+      }
+      d.nuage=true;
+      if(kind==='task'){changeTasks=true;if(t)t.updatedAt=Date.now();}else changeClients=true;
+    }
+  }finally{_docsRenvoiEnCours=false;}
+  if(changeClients){saveClients();if(n)try{renderClients();}catch(e){}}
+  if(changeTasks){saveTasks();if(n)try{renderTaskList();}catch(e){}}
+  if(n)toast(n+' document'+(n>1?'s':'')+' renvoyé'+(n>1?'s':'')+' dans le cloud');
+  return n;
 }
 let _cadMod=null,_cadDocManager=null,_cadDwgRegistered=false;
 async function loadCadViewerModule(){
@@ -3251,11 +3347,17 @@ function taskClientOptionsHtml(t){
   const sorted=[...clients].sort((a,b)=>a.name.localeCompare(b.name));
   return `<option value="">— Aucun client —</option>`+sorted.map(c=>`<option value="${c.id}" ${cur===c.id?'selected':''}>${esc(c.name)}</option>`).join('');
 }
+/* Ouvre le VRAI document de la tâche (et pas une copie) : « Remettre le fichier » doit
+   pouvoir le réparer à sa place. */
+function openTaskDoc(tid,did){
+  const t=tasks.find(x=>x.id===tid);const d=t&&(t.docs||[]).find(x=>x.id===did);
+  if(d)openDoc(d,{kind:'task',obj:t});
+}
 function taskDocsHtml(t){
   const tiles=(t.docs||[]).map(d=>{
     const isImg=(d.type||'').indexOf('image/')===0;
     return `<div class="task-doc-tile">
-      <div class="task-doc-thumb" onclick="openDoc({id:'${d.id}',name:'${esc(d.name).replace(/'/g,"\\'")}',type:'${d.type||''}'})">${isImg?`<img id="task-doc-img-${d.id}" alt="">`:(CAD_EXT.test(d.name)?'📐':'📄')}</div>
+      <div class="task-doc-thumb" onclick="openTaskDoc('${t.id}','${d.id}')">${isImg?`<img id="task-doc-img-${d.id}" alt="">`:(CAD_EXT.test(d.name)?'📐':'📄')}</div>
       <div class="task-doc-name">${esc(d.name)}</div>
       <button class="task-doc-del" onclick="removeTaskDoc('${t.id}','${d.id}')">Suppr.</button>
     </div>`;
@@ -3396,7 +3498,7 @@ async function attachTaskFiles(id,files){
     const isCad=CAD_EXT.test(file.name);
     const max=isCad?CAD_MAX_SIZE:4*1024*1024;
     if(file.size>max){toast(file.name+' : trop lourd (>'+(max/1024/1024)+' Mo), ignoré');continue;}
-    try{const doc=await readFileAsDoc(file);const did=uid();await docStore.save(did,doc);t.docs=t.docs||[];t.docs.push({id:did,name:doc.name,type:doc.type});n++;}
+    try{const doc=await readFileAsDoc(file);const did=uid();const nuage=await docStore.save(did,doc);t.docs=t.docs||[];t.docs.push({id:did,name:doc.name,type:doc.type,nuage});n++;}
     catch(e){toast('Échec import '+file.name);}
   }
   t.updatedAt=Date.now();
@@ -11493,6 +11595,7 @@ async function loadAll(){
     const ouvertCloud=currentDevisId?devisList.find(x=>x.id===currentDevisId):null;
     if(ouvertCloud&&ouvertCloud.snapshot&&(+ouvertCloud.updatedAt||0)>ouvertAvantAt&&!isEditingDevisComposer())rechargerComposeur(ouvertCloud,true);
     applyingRemote=false;cloudReady=true;
+    setTimeout(()=>{renvoyerDocsLocaux().catch(()=>{});},4000);
     /* APRÈS la lecture du cloud : les fiches restées « Nouveau client » alors que leur
        contact est rempli reprennent leur contact comme nom. Avant, on réparerait une copie
        locale qui serait aussitôt écrasée par les données distantes. */
@@ -11759,7 +11862,7 @@ async function cloudPushUneFois(){
 }
 let syncRetryT=null;
 function scheduleSyncRetry(){clearTimeout(syncRetryT);syncRetryT=setTimeout(()=>{if(sb&&sbUser)cloudPush();},20000);}
-window.addEventListener('online',()=>{if(sb&&sbUser)cloudPush();});
+window.addEventListener('online',()=>{if(sb&&sbUser){cloudPush();renvoyerDocsLocaux().catch(()=>{});}});
 function scheduleSyncPush(){if(!cloudReady)return;clearTimeout(pushT);pushT=setTimeout(cloudPush,500);}
 function openSyncPanel(){
   const email=sbUser?sbUser.email:'(non connecté)';
