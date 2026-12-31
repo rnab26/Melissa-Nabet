@@ -1544,7 +1544,7 @@ async function embellish(sv,btn,textarea){
 
 /* ============ MODALES ============ */
 function openModal(html){$('modal').innerHTML=html;$('overlay').classList.add('open');}
-function closeModal(){$('overlay').classList.remove('open');delete $('modal').dataset.editing;}
+function closeModal(){$('overlay').classList.remove('open');$('modal').classList.remove('modal-doc');delete $('modal').dataset.editing;}
 function askConfirm(msg,onYes){
   openModal(`<h3 style="font-size:19px;margin-bottom:2px">Confirmer</h3><p class="msub" style="white-space:pre-line">${esc(msg)}</p>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
@@ -2533,12 +2533,12 @@ function buildSubList(c,key,ph,withCat){
     const r=document.createElement('div');r.className='sub-line'+(withCat?' with-cat':'');
     const catSel=withCat?`<select data-cat>${['Architecture','Prestataire','Matériaux','Autre'].map(o=>`<option ${p.categorie===o?'selected':''}>${o}</option>`).join('')}</select>`:'';
     const dateFld=withCat?`<input type="date" value="${isoDate(p.date)}" data-date title="Date du règlement (optionnel)">`:'';
-    r.innerHTML=`${catSel}<input type="text" value="${esc(p.label)}" data-label placeholder="${ph}"><input type="number" value="${p.montant||''}" data-montant placeholder="Montant ${dv}">${dateFld}<button class="doc-btn" title="Joindre un fichier">📎${nd?`<span class="doc-n">${nd}</span>`:''}</button><button class="rm" title="Supprimer">×</button>`;
+    r.innerHTML=`${catSel}<input type="text" value="${esc(p.label)}" data-label placeholder="${ph}"><input type="number" value="${p.montant||''}" data-montant placeholder="Montant ${dv}">${dateFld}<button class="doc-btn" title="${nd?'Voir les documents':'Joindre un fichier'}">📎${nd?`<span class="doc-n">${nd}</span>`:''}</button><button class="rm" title="Supprimer">×</button>`;
     if(withCat)r.querySelector('select[data-cat]').addEventListener('change',e=>{p.categorie=e.target.value;saveClientsDebounced();});
     r.querySelector('input[data-label]').addEventListener('input',e=>{p.label=e.target.value;saveClientsDebounced();});
     r.querySelector('input[data-montant]').addEventListener('change',e=>{p.montant=parseFloat(e.target.value)||0;saveClients();renderClients();});
     if(withCat)r.querySelector('input[data-date]').addEventListener('change',e=>{p.date=e.target.value;saveClients();renderClients();});
-    r.querySelector('.doc-btn').addEventListener('click',()=>pickFiles(c,p.id));
+    r.querySelector('.doc-btn').addEventListener('click',()=>nd?docsDeLigne(c,p.id):pickFiles(c,p.id));
     r.querySelector('.rm').addEventListener('click',()=>{c[key]=c[key].filter(x=>x.id!==p.id);saveClients();renderClients();});
     wrap.appendChild(r);
   });
@@ -2557,12 +2557,12 @@ function buildCommissionList(c){
       <input type="number" value="${p.montantDu||''}" data-du placeholder="Dû ${dv}">
       <input type="number" value="${p.paye||''}" data-paye placeholder="Payé ${dv}">
       <div class="comm-reste ${reste<=0?'paid':'due'}">${fmt(reste)} ${dv}</div>
-      <button class="doc-btn" title="Joindre un fichier">📎${nd?`<span class="doc-n">${nd}</span>`:''}</button>
+      <button class="doc-btn" title="${nd?'Voir les documents':'Joindre un fichier'}">📎${nd?`<span class="doc-n">${nd}</span>`:''}</button>
       <button class="rm" title="Supprimer">×</button>`;
     r.querySelector('input[data-label]').addEventListener('input',e=>{p.label=e.target.value;saveClientsDebounced();});
     r.querySelector('input[data-du]').addEventListener('change',e=>{p.montantDu=parseFloat(e.target.value)||0;saveClients();renderClients();});
     r.querySelector('input[data-paye]').addEventListener('change',e=>{p.paye=parseFloat(e.target.value)||0;saveClients();renderClients();});
-    r.querySelector('.doc-btn').addEventListener('click',()=>pickFiles(c,p.id));
+    r.querySelector('.doc-btn').addEventListener('click',()=>nd?docsDeLigne(c,p.id):pickFiles(c,p.id));
     r.querySelector('.rm').addEventListener('click',()=>{c.commissions=c.commissions.filter(x=>x.id!==p.id);saveClients();renderClients();});
     wrap.appendChild(r);
   });
@@ -2767,9 +2767,82 @@ async function openDoc(d,proprio){
   const doc=await docStore.get(d.id);
   if(!doc){docIntrouvable(d,proprio);return;}
   const type=doc.type||d.type||'';
-  if(type.indexOf('image/')===0){openModal(`<button class="modal-x" onclick="closeModal()">×</button><h3 style="font-size:16px;margin-bottom:10px">${esc(d.name)}</h3><img src="${doc.dataUri}" style="max-width:100%;border-radius:5px">`);}
+  if(type.indexOf('image/')===0){visionneuse(d,doc,`<img src="${doc.dataUri}" alt="" style="max-width:100%;display:block;margin:auto;border-radius:5px">`);}
   else if(CAD_EXT.test(d.name)){openCadViewer(d,doc);}
+  else if(type==='application/pdf'||/\.pdf$/i.test(d.name||''))visionneusePdf(d,doc);
   else ouvrirFichierDoc(d,doc,type);
+}
+/* ---- VISIONNEUSE (31 déc. 2026) ----
+   Raphaël : « que les documents soient visibles par une visionneuse et téléchargeables si je
+   le veux, mais pas obligé de les télécharger à chaque fois ». Chrome Android (tablette)
+   n'a pas de lecteur PDF : le PDF partait toujours en téléchargement. Il est maintenant
+   dessiné page par page dans le CRM (pdf.js, chargé à la première ouverture), avec
+   « Télécharger » à côté pour qui veut le fichier. */
+function telechargerDoc(d,doc){
+  const a=document.createElement('a');a.href=doc.dataUri;a.download=d.name||'document';a.rel='noopener';
+  document.body.appendChild(a);a.click();a.remove();toast('Téléchargement lancé');
+}
+function visionneuse(d,doc,corps){
+  openModal(`<button class="modal-x" onclick="closeModal()">×</button>
+    <div class="vis-tete"><h3>${esc(d.name||'document')}</h3><button class="btn btn-onlight" data-dl>⬇ Télécharger</button></div>
+    <div class="vis-corps">${corps}</div>`);
+  $('modal').classList.add('modal-doc');
+  $('modal').querySelector('[data-dl]').addEventListener('click',()=>telechargerDoc(d,doc));
+  return $('modal').querySelector('.vis-corps');
+}
+const PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+let _pdfjsPromesse=null;
+function chargerPdfjs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  if(!_pdfjsPromesse)_pdfjsPromesse=new Promise((res,rej)=>{
+    const sc=document.createElement('script');sc.src=PDFJS_URL+'pdf.min.js';
+    sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_URL+'pdf.worker.min.js';res(window.pdfjsLib);};
+    sc.onerror=()=>{_pdfjsPromesse=null;rej(new Error('lecteur PDF injoignable'));};
+    document.head.appendChild(sc);
+  });
+  return _pdfjsPromesse;
+}
+async function visionneusePdf(d,doc){
+  const corps=visionneuse(d,doc,'<div class="vis-etat">Ouverture du PDF…</div>');
+  try{
+    const lib=await chargerPdfjs();
+    const data=new Uint8Array(await dataUriToBlob(doc.dataUri).arrayBuffer());
+    const pdf=await lib.getDocument({data}).promise;
+    if(!corps.isConnected)return;
+    corps.innerHTML='';
+    const larg=Math.max(280,corps.clientWidth||600),dpr=Math.min(window.devicePixelRatio||1,2);
+    for(let i=1;i<=pdf.numPages;i++){
+      if(!corps.isConnected)return;
+      const page=await pdf.getPage(i);
+      const vp=page.getViewport({scale:larg/page.getViewport({scale:1}).width*dpr});
+      const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.className='vis-page';
+      corps.appendChild(cv);
+      await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    }
+  }catch(e){
+    console.error('visionneuse pdf',e);
+    if(corps.isConnected)corps.innerHTML=`<div class="vis-etat">Impossible d’afficher ce PDF ici (${esc(e.message||'erreur')}). <button class="mini" data-ext>Ouvrir avec le téléphone</button></div>`;
+    const b=corps.querySelector('[data-ext]');if(b)b.addEventListener('click',()=>ouvrirFichierDoc(d,doc,'application/pdf'));
+  }
+}
+/* Le trombone d'une ligne qui a déjà des documents les montre (voir, télécharger,
+   supprimer, ajouter) au lieu de rouvrir le choix de fichier. */
+function docsDeLigne(c,ligneId){
+  const docs=(c.docs||[]).filter(d=>d.ligneId===ligneId);
+  if(!docs.length){closeModal();pickFiles(c,ligneId);return;}
+  openModal(`<button class="modal-x" onclick="closeModal()">×</button><h3>Documents de la ligne</h3>
+    <div class="vis-liste">${docs.map(d=>`<div class="list-row" data-id="${d.id}">
+      <div class="lr-main" data-voir style="cursor:pointer"><div class="lr-t">${(d.type||'').indexOf('image/')===0?'🖼':(CAD_EXT.test(d.name||'')?'📐':'📄')} ${esc(d.name||'document')}</div></div>
+      <button class="mini" data-voir>Voir</button><button class="mini" data-dl title="Télécharger">⬇</button><button class="mini" data-del title="Supprimer">×</button></div>`).join('')}</div>
+    <button class="mini" data-add style="margin-top:10px">＋ Ajouter un document</button>`);
+  const m=$('modal');
+  m.querySelectorAll('.list-row').forEach(r=>{
+    const d=docs.find(x=>x.id===r.dataset.id);
+    r.querySelectorAll('[data-voir]').forEach(b=>b.addEventListener('click',()=>openDoc(d)));
+    r.querySelector('[data-dl]').addEventListener('click',async()=>{const doc=await docStore.get(d.id);if(doc)telechargerDoc(d,doc);else docIntrouvable(d);});
+    r.querySelector('[data-del]').addEventListener('click',()=>askConfirm('Supprimer « '+(d.name||'document')+' » ?',()=>{docStore.del(d.id);c.docs=c.docs.filter(x=>x.id!==d.id);saveClients();renderClients();docsDeLigne(c,ligneId);}));
+  });
+  m.querySelector('[data-add]').addEventListener('click',()=>{closeModal();pickFiles(c,ligneId);});
 }
 function ouvrirFichierDoc(d,doc,type){
   let url;

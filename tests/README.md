@@ -10,7 +10,7 @@ Trois suites :
   `node tests/import-gros-lot.test.mjs`.
 - `tests/documents.test.mjs` — les **documents** des clients et des tâches : envoi raté marqué puis
   renvoyé tout seul, message clair et « Remettre le fichier » quand il manque partout, PDF ouvert par
-  une adresse blob: (téléchargé sans lecteur PDF, comme sur Android). Port 8899 :
+  la visionneuse du CRM (pdf.js, même sans lecteur PDF comme sur Android), « Télécharger » seulement sur demande, trombone qui liste les documents d’une ligne. Port 8899 :
   `node tests/documents.test.mjs`.
 - `tests/visionneuse.test.mjs` — la **visionneuse plein écran** de la galerie (balayer, double-toucher
   pour zoomer, bandeau de vignettes, clavier, « Retoucher », retour sur la dernière photo vue) et
