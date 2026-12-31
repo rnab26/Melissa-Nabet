@@ -1538,3 +1538,12 @@ button,.btn,.mini,.vnav,.seg-btn,.acc-head,.navbas button{touch-action:manipulat
   #devis-tab-fab:active{transform:translateX(-50%);}
 }
 .doc-local{font-size:11px;color:#9a5b2e;margin:2px 0 4px;line-height:1.3;}
+
+/* Visionneuse de documents (31 déc. 2026) */
+.modal.modal-doc{max-width:min(96vw,1000px);}
+.vis-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 34px 10px 0;}
+.vis-tete h3{font-size:16px;flex:1;min-width:0;overflow-wrap:anywhere;margin:0;}
+.vis-corps{max-height:78vh;overflow:auto;-webkit-overflow-scrolling:touch;background:#e9e5df;border-radius:6px;padding:6px;}
+.vis-page{display:block;width:100%;height:auto;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);}
+.vis-etat{padding:30px 14px;text-align:center;color:var(--stone);}
+.vis-liste .list-row{gap:6px;align-items:center;}
