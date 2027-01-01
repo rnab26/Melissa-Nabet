@@ -1735,3 +1735,11 @@ photos sur 65 refusées « fichier illisible (new row violates row-level securit
 - Banc : `tests/connexion-expiree.test.mjs` (11 OK ; 8 échecs sur l'ancien code).
 - Ouvert : supabase-js est chargé en `@2` (dernière version au moment du chargement) ; à épingler
   si une version future change encore ce comportement.
+
+## Visionneuse : les liens des PDF répondent (1er janv. 2027)
+
+La fiche « Sabine - Visite 3D.pdf » (dossier David) porte un bouton « Ouvrir la visite » : muet dans
+le CRM, parce que la visionneuse dessine chaque page comme une image.
+- [x] `poserLiensPdf` pose un vrai lien par-dessus chaque lien du PDF (nouvel onglet).
+- Vérifié dans Chrome sur les trois documents du dossier ; cas ajouté à `tests/documents.test.mjs`.
+- Ouvert : les bancs `tests/*.mjs` n’ont pas pu tourner sur ce PC (pas de Node).

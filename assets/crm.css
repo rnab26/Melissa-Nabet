@@ -1544,6 +1544,9 @@ button,.btn,.mini,.vnav,.seg-btn,.acc-head,.navbas button{touch-action:manipulat
 .vis-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 34px 10px 0;}
 .vis-tete h3{font-size:16px;flex:1;min-width:0;overflow-wrap:anywhere;margin:0;}
 .vis-corps{max-height:78vh;overflow:auto;-webkit-overflow-scrolling:touch;background:#e9e5df;border-radius:6px;padding:6px;}
-.vis-page{display:block;width:100%;height:auto;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);}
+.vis-feuille{position:relative;margin:0 auto 8px;}
+.vis-page{display:block;width:100%;height:auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);}
+.vis-lien{position:absolute;border-radius:6px;}
+.vis-lien:focus-visible{outline:2px solid var(--oxblood);outline-offset:2px;}
 .vis-etat{padding:30px 14px;text-align:center;color:var(--stone);}
 .vis-liste .list-row{gap:6px;align-items:center;}

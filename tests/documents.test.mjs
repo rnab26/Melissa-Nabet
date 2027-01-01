@@ -70,7 +70,7 @@ const res = await page.evaluate(async () => {
 
   // 5. PDF (31 déc. 2026) : affiché DANS le CRM (visionneuse pdf.js), jamais téléchargé d'office,
   //    « Télécharger » à côté ; un vrai PDF d'une page, comme ceux de Raphaël.
-  const vraiPdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 24 Tf 40 100 Td (Facture test) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
+  const vraiPdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>/Annots[6 0 R]>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 24 Tf 40 100 Td (Facture test) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n6 0 obj<</Type/Annot/Subtype/Link/Rect[30 90 210 130]/A<</S/URI/URI(https://exemple.test/visite)>>>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
   await attachFiles(c, 'ligne1', [new File([vraiPdf], 'facture.pdf', { type: 'application/pdf' })]);
   const dPdf = c.docs[c.docs.length - 1];
   Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false, configurable: true });
@@ -80,6 +80,10 @@ const res = await page.evaluate(async () => {
   await openDoc(dPdf);
   for (let i = 0; i < 50 && !document.querySelector('#modal canvas.vis-page'); i++) await new Promise(r => setTimeout(r, 200));
   const pages = document.querySelectorAll('#modal canvas.vis-page').length;
+  // Les liens du PDF restent cliquables (1er janv. 2027 : bouton « Ouvrir la visite » muet).
+  for (let i = 0; i < 25 && !document.querySelector('#modal a.vis-lien'); i++) await new Promise(r => setTimeout(r, 200));
+  const lien = document.querySelector('#modal a.vis-lien');
+  const lienOk = !!lien && lien.href === 'https://exemple.test/visite' && lien.target === '_blank' && lien.offsetWidth > 100 && lien.offsetHeight > 20;
   const sansTelechargement = !telecharge && !ouvert;
   document.querySelector('#modal [data-dl]').click();
   const telechargeSurDemande = telecharge && telecharge.nom === 'facture.pdf';
@@ -101,7 +105,7 @@ const res = await page.evaluate(async () => {
   window.choisirFichiers = choisirFichiers = vraiChoisir;
   const tache = seau.has('u/perdu2') && t.docs[0].nuage === true;
 
-  return { marque, badge, renvoye, anciens, titre, texte: texte.slice(0, 260), repare, pages, sansTelechargement, telechargeSurDemande, listeOk, tache };
+  return { marque, badge, renvoye, anciens, titre, texte: texte.slice(0, 260), repare, pages, lienOk, sansTelechargement, telechargeSurDemande, listeOk, tache };
 });
 
 check('Envoi raté : le document est marqué « seulement sur l’appareil »', res.marque && res.badge);
@@ -110,6 +114,7 @@ check('Anciens documents : renvoyé s’il manque au cloud, simplement marqué s
 check('Absent partout : « Document indisponible », avec la raison', /indisponible/.test(res.titre) && /jamais été envoyé/.test(res.texte), res.titre);
 check('« Remettre le fichier » le remet à sa place et l’envoie', res.repare);
 check('PDF affiché dans la visionneuse du CRM, même sans lecteur PDF (Android)', res.pages === 1, 'pages : ' + res.pages);
+check('PDF : un lien du document est cliquable, à sa place', res.lienOk);
 check('PDF : rien n’est téléchargé tant qu’on ne le demande pas', res.sansTelechargement);
 check('« Télécharger » donne le fichier avec son nom', res.telechargeSurDemande);
 check('Trombone d’une ligne avec documents : liste des documents, pas le choix de fichier', res.listeOk);

@@ -2802,6 +2802,22 @@ function chargerPdfjs(){
   });
   return _pdfjsPromesse;
 }
+/* La page est dessinée comme une image : ses liens (ex. « Ouvrir la visite » d'une visite 3D)
+   ne répondaient pas. On pose un vrai lien par-dessus chacun, en pourcentage de la page pour
+   suivre le zoom et la rotation du téléphone. `url` est déjà filtrée par pdf.js (http, https,
+   mailto, tel). Un lien illisible ne doit jamais empêcher de voir le document. */
+async function poserLiensPdf(page,vp,feuille){
+  try{
+    (await page.getAnnotations()).filter(n=>n.subtype==='Link'&&n.url).forEach(n=>{
+      const [x1,y1,x2,y2]=vp.convertToViewportRectangle(n.rect);
+      const a=document.createElement('a');a.className='vis-lien';a.href=n.url;a.target='_blank';a.rel='noopener noreferrer';
+      a.setAttribute('aria-label',n.url);
+      a.style.left=Math.min(x1,x2)/vp.width*100+'%';a.style.top=Math.min(y1,y2)/vp.height*100+'%';
+      a.style.width=Math.abs(x2-x1)/vp.width*100+'%';a.style.height=Math.abs(y2-y1)/vp.height*100+'%';
+      feuille.appendChild(a);
+    });
+  }catch(e){console.warn('liens du pdf',e);}
+}
 async function visionneusePdf(d,doc){
   const corps=visionneuse(d,doc,'<div class="vis-etat">Ouverture du PDF…</div>');
   try{
@@ -2816,8 +2832,10 @@ async function visionneusePdf(d,doc){
       const page=await pdf.getPage(i);
       const vp=page.getViewport({scale:larg/page.getViewport({scale:1}).width*dpr});
       const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.className='vis-page';
-      corps.appendChild(cv);
+      const feuille=document.createElement('div');feuille.className='vis-feuille';
+      feuille.appendChild(cv);corps.appendChild(feuille);
       await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      await poserLiensPdf(page,vp,feuille);
     }
   }catch(e){
     console.error('visionneuse pdf',e);
